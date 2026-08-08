@@ -64,8 +64,6 @@ class DutyRepository {
 
   Future<DispatchResult> startDuty({
     required String branch,
-    String? vehicle,
-    String? vehiclePlate,
     double openingFloat = 0,
   }) {
     return _dispatcher.dispatch(
@@ -73,9 +71,6 @@ class DutyRepository {
       endpoint: ApiEndpoints.startDuty,
       payload: <String, dynamic>{
         'branch': branch,
-        if (vehicle != null && vehicle.isNotEmpty) 'vehicle': vehicle,
-        if (vehiclePlate != null && vehiclePlate.isNotEmpty)
-          'vehicle_plate': vehiclePlate,
         'opening_float': openingFloat,
       },
       label: branch,

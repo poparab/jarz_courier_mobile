@@ -13,7 +13,6 @@ import '../../../core/ui/status_views.dart';
 import '../../auth/state/auth_notifier.dart';
 import '../../tracking/health/tracking_health.dart';
 import '../../tracking/state/tracking_notifier.dart';
-import '../data/models/duty_session.dart';
 import '../state/duty_notifier.dart';
 
 /// C2 — start of shift.
@@ -30,13 +29,10 @@ class DutyStartScreen extends ConsumerStatefulWidget {
 }
 
 class _DutyStartScreenState extends ConsumerState<DutyStartScreen> {
-  final _plateController = TextEditingController();
   final _floatController = TextEditingController();
-  String? _vehicle;
 
   @override
   void dispose() {
-    _plateController.dispose();
     _floatController.dispose();
     super.dispose();
   }
@@ -86,28 +82,6 @@ class _DutyStartScreenState extends ConsumerState<DutyStartScreen> {
             if (health != null && !health.canStartDuty)
               _TrackingBlocker(problems: health.blockers.length),
 
-            const SizedBox(height: 8),
-            DropdownButtonFormField<String>(
-              initialValue: _vehicle,
-              isExpanded: true,
-              decoration: InputDecoration(labelText: strings.dutyVehicleLabel),
-              items: <DropdownMenuItem<String>>[
-                for (final option in VehicleOptions.all)
-                  DropdownMenuItem<String>(
-                    value: option,
-                    child: Text(option, style: const TextStyle(fontSize: 20)),
-                  ),
-              ],
-              onChanged: (value) => setState(() => _vehicle = value),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _plateController,
-              textCapitalization: TextCapitalization.characters,
-              decoration: InputDecoration(
-                labelText: '${strings.dutyPlateLabel} (${strings.commonOptional})',
-              ),
-            ),
             const SizedBox(height: 16),
             TextField(
               controller: _floatController,
@@ -153,8 +127,6 @@ class _DutyStartScreenState extends ConsumerState<DutyStartScreen> {
 
     final started = await ref.read(dutyNotifierProvider.notifier).startDuty(
           branch: branch,
-          vehicle: _vehicle,
-          vehiclePlate: _plateController.text.trim(),
           openingFloat: double.tryParse(_floatController.text.trim()) ?? 0,
           trackingGate: _trackingGate,
         );

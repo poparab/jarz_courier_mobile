@@ -40,6 +40,11 @@ class EnglishStrings extends AppStrings {
   String get commonLoading => 'Loading…';
   @override
   String get commonErrorGeneric => 'Something went wrong. Try again.';
+
+  @override
+  String get commonErrorNotProvisioned =>
+      'Your account is not set up as a courier yet. '
+      'Ask a manager to add you as a courier for your branch.';
   @override
   String get commonErrorNoConnection => 'No internet';
   @override

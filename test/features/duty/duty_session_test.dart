@@ -125,12 +125,4 @@ void main() {
     });
   });
 
-  group('VehicleOptions', () {
-    test('offers suggestions without being exhaustive', () {
-      // The DocType field is free-text Data, so a courier on a borrowed tuk-tuk can
-      // still type something else.
-      expect(VehicleOptions.all, contains('Motorcycle'));
-      expect(VehicleOptions.all, isNotEmpty);
-    });
-  });
 }

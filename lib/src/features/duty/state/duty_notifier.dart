@@ -90,8 +90,6 @@ class DutyNotifier extends StateNotifier<DutyState> {
   /// shift looks live in Desk while dispatch is blind.
   Future<bool> startDuty({
     required String branch,
-    String? vehicle,
-    String? vehiclePlate,
     double openingFloat = 0,
     required Future<bool> Function() trackingGate,
   }) async {
@@ -100,8 +98,6 @@ class DutyNotifier extends StateNotifier<DutyState> {
     state = state.copyWith(busy: true);
     final result = await _repository.startDuty(
       branch: branch,
-      vehicle: vehicle,
-      vehiclePlate: vehiclePlate,
       openingFloat: openingFloat,
     );
 
@@ -114,9 +110,7 @@ class DutyNotifier extends StateNotifier<DutyState> {
           status: 'Open',
           branch: branch,
           startTime: DateTime.now(),
-          vehicle: vehicle,
-          vehiclePlate: vehiclePlate,
-          openingFloat: openingFloat,
+                  openingFloat: openingFloat,
         );
 
     await _startTracking(duty.name);

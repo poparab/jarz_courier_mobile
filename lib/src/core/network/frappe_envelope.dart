@@ -18,6 +18,19 @@ class ApiFailure implements Exception {
   bool get isPermanent =>
       statusCode != null && statusCode! >= 400 && statusCode! < 500;
 
+  /// The login is valid but is not provisioned as a courier.
+  ///
+  /// Worth its own flag because it is the single most likely first-run failure
+  /// and it is not the courier's fault: a courier needs a User, an Employee with
+  /// `user_id` pointing at it, a `POS Profile User` row for their branch, AND the
+  /// `Jarz Courier` role — four records that must agree. Miss any one and every
+  /// courier endpoint returns 403.
+  ///
+  /// Without this, the screen shows a raw transport error and the courier
+  /// concludes the app is broken, when the fix is one role assignment by a
+  /// manager.
+  bool get isNotProvisioned => statusCode == 403;
+
   @override
   String toString() =>
       'ApiFailure(${statusCode ?? '-'}, ${endpoint ?? '-'}): $reason';

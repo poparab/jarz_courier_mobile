@@ -62,6 +62,10 @@ abstract class AppStrings {
   String get commonRefresh;
   String get commonLoading;
   String get commonErrorGeneric;
+
+  /// Shown on a 403: the login works but is not provisioned as a courier.
+  /// Names the fix and who performs it, because the courier cannot do it.
+  String get commonErrorNotProvisioned;
   String get commonErrorNoConnection;
   String get commonOffline;
   String get commonSavedWillSend;

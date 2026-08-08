@@ -134,19 +134,40 @@ void main() {
     test('targetFor is case-insensitive and matches on a substring', () {
       final target = OemAutostart.targetFor('Xiaomi Redmi Note 12');
       expect(target, isNotNull);
-      expect(target!.package, 'com.miui.securitycenter');
+      expect(target!.components.first, startsWith('com.miui.securitycenter/'));
       expect(target.label, contains('Autostart'));
     });
 
-    test('every target names both a package and an activity', () {
+    test('every target carries at least one component and a label', () {
       // A half-filled entry produces a dead "Fix" button, which is worse than no
       // button at all.
       for (final target in OemAutostart.targets) {
-        expect(target.package, isNotEmpty);
-        expect(target.activity, isNotEmpty);
+        expect(target.components, isNotEmpty);
         expect(target.label, isNotEmpty);
         expect(target.manufacturer, target.manufacturer.toLowerCase());
       }
+    });
+
+    test('every component is a package/activity pair', () {
+      // A bare package name silently produces an unresolvable intent, which is
+      // exactly how the Samsung entry failed on a real device.
+      for (final target in OemAutostart.targets) {
+        for (final component in target.components) {
+          expect(component.split('/').length, 2, reason: component);
+          expect(component.split('/').first, isNotEmpty, reason: component);
+          expect(component.split('/').last, isNotEmpty, reason: component);
+        }
+      }
+    });
+
+    test('Samsung prefers app settings over its own list', () {
+      // One UI's "Background usage limits" only lists apps the system already
+      // classified, so a fresh install is absent from it — the courier hunts for
+      // a row that does not exist. App info is one tap from Battery.
+      final samsung = OemAutostart.targetFor('samsung SM-A546E');
+      expect(samsung, isNotNull);
+      expect(samsung!.preferAppSettings, isTrue);
+      expect(samsung.label, contains('Battery'));
     });
   });
 }

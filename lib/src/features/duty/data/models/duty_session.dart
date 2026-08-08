@@ -30,6 +30,9 @@ class DutySession {
 
   final DateTime? startTime;
   final DateTime? endTime;
+  /// Still parsed, never sent. Every courier uses their own vehicle, so the
+  /// app stopped asking — but historical Courier Duty rows carry these values
+  /// and dropping them from the model would make older duties render blank.
   final String? vehicle;
   final String? vehiclePlate;
   final double openingFloat;
@@ -106,18 +109,6 @@ class DutySummary {
       openingFloat: _number(json['opening_float']),
     );
   }
-}
-
-/// Vehicle presets. Free text on the DocType (`Data`), so these are only
-/// suggestions — a courier on a borrowed tuk-tuk can still type something else.
-abstract final class VehicleOptions {
-  static const List<String> all = <String>[
-    'Motorcycle',
-    'Bicycle',
-    'Car',
-    'Van',
-    'On foot',
-  ];
 }
 
 DateTime? _date(Object? value) {

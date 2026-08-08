@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/constants/app_routes.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/localization/locale_notifier.dart';
+import '../../../core/network/frappe_envelope.dart';
 import '../../../core/ui/courier_theme.dart';
 import '../../../core/ui/status_views.dart';
 import '../state/run_notifier.dart';
@@ -59,11 +60,18 @@ class RunSheetScreen extends ConsumerWidget {
               onRefresh: () => ref.read(runProvider.notifier).refresh(),
               child: runAsync.when(
                 loading: () => const LoadingView(),
-                error: (_, _) => ListView(
+                error: (error, _) => ListView(
                   children: <Widget>[
                     SizedBox(
                       height: 360,
                       child: ErrorRetryView(
+                        // A 403 here is not a transport problem and retrying will
+                        // never fix it: the login is valid but is not provisioned
+                        // as a courier. Saying so, and naming who can fix it,
+                        // turns a dead end into one message to a manager.
+                        message: (error is ApiFailure && error.isNotProvisioned)
+                            ? AppStrings.of(context).commonErrorNotProvisioned
+                            : null,
                         onRetry: () => ref.read(runProvider.notifier).refresh(),
                       ),
                     ),

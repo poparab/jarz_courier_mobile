@@ -69,7 +69,13 @@ class HealthFixer {
               .requestBatteryExemption();
 
         case HealthFixAction.openOemAutostart:
-          return OemAutostart.openFor(manufacturer);
+          // Anything other than `failed` counts as success: landing on this
+          // app's settings entry is a usable destination, and on Samsung it is
+          // the better one, since One UI's background-usage list only contains
+          // apps the system has already classified — a new install is simply not
+          // in it, which is the "I can't find the app in the list" dead end.
+          final result = await OemAutostart.openFor(manufacturer);
+          return result != OemAutostartResult.failed;
 
         case HealthFixAction.openAppSettings:
           return Geolocator.openAppSettings();

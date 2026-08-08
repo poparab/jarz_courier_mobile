@@ -43,6 +43,11 @@ class ArabicStrings extends AppStrings {
   String get commonLoading => 'بيحمّل…';
   @override
   String get commonErrorGeneric => 'في حاجة غلط. جرّب تاني.';
+
+  @override
+  String get commonErrorNotProvisioned =>
+      'حسابك لسه مش مضاف كمندوب. '
+      'كلّم المدير يضيفك كمندوب على الفرع بتاعك.';
   @override
   String get commonErrorNoConnection => 'مافيش إنترنت';
   @override
