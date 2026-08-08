@@ -1,0 +1,115 @@
+name: Android Release
+
+# Builds the courier APK and pushes it to Firebase App Distribution.
+#
+# Deliberately manual-only (workflow_dispatch). The POS app releases on every
+# push to main, which is right for a mature app with a settled tester group; this
+# one has neither yet, and an accidental release to couriers' phones mid-shift is
+# a worse failure than a slightly slower release cadence. Flip to a push trigger
+# once the tester group is real and the backend it talks to is installed.
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Which flavor to build
+        type: choice
+        options: [staging, production]
+        required: true
+        default: staging
+      release_notes:
+        description: What changed (shown to testers in the Firebase app)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+# Serialised per environment: two concurrent uploads of the same flavor race on
+# the release number and one silently wins.
+concurrency:
+  group: courier-android-${{ inputs.environment }}
+  cancel-in-progress: false
+
+env:
+  FLUTTER_VERSION: "3.35.1"
+
+jobs:
+  distribute:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Restore google-services.json
+        # Never committed — it is per-project config that ties a build to a
+        # Firebase app, and a wrong one silently sends a staging build's
+        # notifications to the production app.
+        env:
+          CFG: ${{ secrets.COURIER_GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "$CFG" ]; then
+            echo "::error::COURIER_GOOGLE_SERVICES_JSON_BASE64 is not set"
+            exit 1
+          fi
+          mkdir -p "android/app/src/${{ inputs.environment }}"
+          echo "$CFG" | base64 -d > "android/app/src/${{ inputs.environment }}/google-services.json"
+
+      - run: flutter pub get
+
+      - name: Analyze
+        # The app is configured with strict-casts and unawaited_futures as an
+        # error, so a clean analyze here is a real gate, not decoration.
+        run: flutter analyze
+
+      - run: flutter test
+
+      - name: Build APK
+        run: |
+          flutter build apk --release \
+            --flavor ${{ inputs.environment }} \
+            --dart-define=ENV=${{ inputs.environment }}
+
+      - name: Assert background location was not introduced
+        # The whole distribution model depends on this staying absent: the app
+        # starts its foreground service from the foreground, so it never needs
+        # ACCESS_BACKGROUND_LOCATION. A plugin update that adds it would trigger a
+        # Play policy review and a high denial rate, and would do so silently.
+        run: |
+          set -euo pipefail
+          M=$(find build -name AndroidManifest.xml -path '*merged*' | grep -i "${{ inputs.environment }}" | head -1)
+          echo "checking $M"
+          python3 - "$M" <<'PY'
+          import re, sys
+          src = open(sys.argv[1], encoding="utf-8").read()
+          stripped = re.sub(r"<!--.*?-->", "", src, flags=re.S)
+          hits = re.findall(r"<uses-permission[^>]*ACCESS_BACKGROUND_LOCATION[^>]*/?>", stripped)
+          if hits:
+              print("::error::ACCESS_BACKGROUND_LOCATION is declared:", hits)
+              sys.exit(1)
+          if 'android:foregroundServiceType="location"' not in stripped:
+              print('::error::foregroundServiceType="location" is missing')
+              sys.exit(1)
+          print("manifest OK: no background-location permission, FGS type present")
+          PY
+
+      - name: Distribute
+        uses: wzieba/Firebase-Distribution-Github-Action@v1
+        with:
+          appId: ${{ inputs.environment == 'production'
+            && '1:91050591321:android:2b212242dd544ab1bd1d48'
+            || '1:91050591321:android:2e407591f68578a5bd1d48' }}
+          serviceCredentialsFileContent: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          groups: ${{ inputs.environment == 'production' && 'couriers' || 'couriers-staging' }}
+          releaseNotes: ${{ inputs.release_notes }}
+          file: build/app/outputs/flutter-apk/app-${{ inputs.environment }}-release.apk

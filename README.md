@@ -164,3 +164,53 @@ staff, or the reverse, is a support incident.
 
 `shorebird.yaml` ships with placeholder ids — run `shorebird init` against **this**
 app id before the first release.
+
+## Firebase
+
+Both flavors are registered as separate Android apps in the existing **`jarz-pos`**
+Firebase project (number `91050591321`). They deliberately do **not** reuse the POS
+app IDs — a shared app ID would mean a courier build and a POS build appearing as
+the same app to App Distribution and to FCM.
+
+| Flavor | Package | Firebase App ID |
+|---|---|---|
+| staging | `com.jarz.courier.staging` | `1:91050591321:android:2e407591f68578a5bd1d48` |
+| production | `com.jarz.courier` | `1:91050591321:android:2b212242dd544ab1bd1d48` |
+
+`google-services.json` is **never committed** — it is per-project config, and the
+wrong one silently points a staging build's notifications at the production app.
+Fetch it with:
+
+```
+firebase apps:sdkconfig ANDROID <app-id> --project jarz-pos \
+  --out android/app/src/<flavor>/google-services.json
+```
+
+The Gradle plugin is applied only when that file exists, so a checkout without it
+still builds — push is simply inert.
+
+### Releasing
+
+`.github/workflows/firebase-app-distribution.yml`, run manually. It analyzes,
+tests, builds, and then **asserts the merged manifest still has no
+`ACCESS_BACKGROUND_LOCATION` and still declares
+`foregroundServiceType="location"`** before uploading. That check is the point: the
+app starts its foreground service from the foreground so it never needs the
+background permission, and a plugin update could reintroduce it silently — which
+would trigger a Play policy review and a high denial rate.
+
+Secrets required on this repo:
+
+| Secret | What |
+|---|---|
+| `FIREBASE_SERVICE_ACCOUNT_JSON` | Service-account JSON with Firebase App Distribution Admin |
+| `COURIER_GOOGLE_SERVICES_JSON_BASE64` | base64 of the flavor's `google-services.json` |
+
+Tester groups `couriers` and `couriers-staging` must exist in the Firebase console.
+
+### Not yet configured
+
+`shorebird.yaml` still holds placeholder ids — run `shorebird init` against
+`com.jarz.courier` before the first patchable release. Note this app is greenfield,
+so the first distribution is necessarily a full APK; there is no installed base to
+patch.
