@@ -1,0 +1,402 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../core/constants/app_routes.dart';
+import '../../../core/localization/app_strings.dart';
+import '../../../core/localization/locale_notifier.dart';
+import '../../../core/offline/action_dispatcher.dart';
+import '../../../core/ui/big_action_button.dart';
+import '../../../core/ui/confirm_sheet.dart';
+import '../../../core/ui/courier_theme.dart';
+import '../../../core/ui/status_views.dart';
+import '../data/contact_launcher.dart';
+import '../data/models/run_stop.dart';
+import '../state/run_notifier.dart';
+import 'widgets/failure_reason_sheet.dart';
+import 'widgets/stop_map.dart';
+
+/// C4 — one stop, and the three things a courier can do with it.
+///
+/// Layout order is the order of the job: who and where, then how to reach them,
+/// then what to collect, then the actions. The actions are pinned to the bottom
+/// because that is where a thumb rests.
+class StopDetailScreen extends ConsumerStatefulWidget {
+  const StopDetailScreen({super.key, required this.invoiceId});
+
+  final String invoiceId;
+
+  @override
+  ConsumerState<StopDetailScreen> createState() => _StopDetailScreenState();
+}
+
+class _StopDetailScreenState extends ConsumerState<StopDetailScreen> {
+  bool _busy = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = context.s;
+    final stop = ref.watch(stopProvider(widget.invoiceId));
+
+    if (stop == null) {
+      return Scaffold(
+        appBar: AppBar(title: Text(strings.stopTitle)),
+        body: EmptyView(title: strings.runEmpty, hint: strings.runEmptyHint),
+      );
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(stop.label, textDirection: TextDirection.ltr),
+      ),
+      body: Column(
+        children: <Widget>[
+          const SyncStatusBar(),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: <Widget>[
+                Text(
+                  stop.customerName,
+                  style: Theme.of(context).textTheme.headlineMedium,
+                ),
+                if (stop.hasFailed) ...<Widget>[
+                  const SizedBox(height: 8),
+                  _Banner(
+                    colour: CourierTheme.warning,
+                    icon: Icons.replay,
+                    text: strings.stopAttempt(stop.attemptNo),
+                  ),
+                ],
+                if (stop.isDelivered) ...<Widget>[
+                  const SizedBox(height: 8),
+                  _Banner(
+                    colour: CourierTheme.success,
+                    icon: Icons.check_circle,
+                    text: strings.stopAlreadyDelivered,
+                  ),
+                ] else if (stop.hasArrived) ...<Widget>[
+                  const SizedBox(height: 8),
+                  _Banner(
+                    colour: CourierTheme.info,
+                    icon: Icons.location_on,
+                    text: strings.stopAlreadyArrived,
+                  ),
+                ],
+                const SizedBox(height: 16),
+                _ContactRow(stop: stop),
+                const SizedBox(height: 20),
+                if (stop.hasPin)
+                  StopMap(latitude: stop.latitude!, longitude: stop.longitude!)
+                else
+                  _Banner(
+                    colour: CourierTheme.warning,
+                    icon: Icons.location_off,
+                    text: strings.stopNoPin,
+                  ),
+                const SizedBox(height: 12),
+                if (stop.addressText != null)
+                  LabelledValue(
+                    label: strings.stopAddress,
+                    value: stop.addressText!,
+                  ),
+                if (stop.landmark != null && stop.landmark!.isNotEmpty)
+                  LabelledValue(
+                    label: strings.stopLandmark,
+                    value: stop.landmark!,
+                  ),
+                const Divider(height: 28),
+                LabelledValue(
+                  label: strings.stopAmountToCollect,
+                  value: stop.isPaid
+                      ? strings.stopPaid
+                      : formatMoney(strings, stop.amountToCollect),
+                  emphasise: true,
+                  valueColor:
+                      stop.isPaid ? CourierTheme.success : CourierTheme.danger,
+                ),
+                if (stop.items.isNotEmpty) ...<Widget>[
+                  const Divider(height: 28),
+                  Text(
+                    strings.stopItems,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 6),
+                  for (final item in stop.items)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Row(
+                        children: <Widget>[
+                          Text(
+                            '${item.qty.toStringAsFixed(item.qty % 1 == 0 ? 0 : 2)}×',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              item.description,
+                              style: Theme.of(context).textTheme.bodyMedium,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+                if (stop.notes != null && stop.notes!.trim().isNotEmpty) ...<Widget>[
+                  const Divider(height: 28),
+                  LabelledValue(
+                    label: strings.stopNotes,
+                    value: stop.notes!.trim(),
+                  ),
+                ],
+                const SizedBox(height: 24),
+              ],
+            ),
+          ),
+          _ActionBar(
+            stop: stop,
+            busy: _busy,
+            onArrived: () => _markArrived(stop),
+            onDelivered: () =>
+                context.push(AppRoutes.podCapture(stop.invoiceId)),
+            onFailed: () => _markFailed(stop),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _markArrived(RunStop stop) async {
+    final strings = context.s;
+    final confirmed = await confirmAction(
+      context,
+      title: strings.stopConfirmArrivedTitle,
+      body: strings.stopConfirmArrivedBody,
+      confirmLabel: strings.stopArrived,
+      icon: Icons.location_on,
+    );
+    if (!confirmed) return;
+
+    setState(() => _busy = true);
+    final result =
+        await ref.read(runProvider.notifier).markArrived(stop.invoiceId);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    _reportOutcome(result);
+  }
+
+  Future<void> _markFailed(RunStop stop) async {
+    final strings = context.s;
+    final selection = await showFailureReasonSheet(context);
+    if (selection == null || !mounted) return;
+
+    final confirmed = await confirmAction(
+      context,
+      title: strings.stopConfirmFailedTitle,
+      confirmLabel: strings.failureSubmit,
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
+
+    setState(() => _busy = true);
+    final result = await ref.read(runProvider.notifier).markFailed(
+          invoiceId: stop.invoiceId,
+          failureReason: selection.reasonName,
+          notes: selection.notes,
+        );
+    if (!mounted) return;
+    setState(() => _busy = false);
+    _reportOutcome(result);
+    if (mounted) context.pop();
+  }
+
+  /// Tells the courier whether it went to the server or into the queue. Both are
+  /// success; conflating them is how offline-first turns into "did that save?".
+  void _reportOutcome(DispatchResult? result) {
+    if (result == null || !mounted) return;
+    final strings = context.s;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          result.sent ? strings.commonSent : strings.commonSavedWillSend,
+        ),
+        backgroundColor:
+            result.sent ? CourierTheme.success : CourierTheme.info,
+      ),
+    );
+  }
+}
+
+/// Call / WhatsApp / Navigate — the three things a courier does before knocking.
+class _ContactRow extends ConsumerWidget {
+  const _ContactRow({required this.stop});
+
+  final RunStop stop;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final strings = context.s;
+    final launcher = ref.read(contactLauncherProvider);
+    final hasPhone = ContactLauncher.toInternational(stop.phone) != null;
+
+    return Row(
+      children: <Widget>[
+        SquareAction(
+          icon: Icons.phone,
+          label: strings.stopCall,
+          enabled: hasPhone,
+          color: CourierTheme.info,
+          onTap: () async {
+            final ok = await launcher.call(stop.phone);
+            if (!ok && context.mounted) {
+              _toast(context, strings.stopNoDialer);
+            }
+          },
+        ),
+        const SizedBox(width: 10),
+        SquareAction(
+          icon: Icons.chat,
+          label: strings.stopWhatsapp,
+          enabled: hasPhone,
+          color: CourierTheme.success,
+          onTap: () async {
+            final ok = await launcher.whatsapp(stop.phone);
+            if (!ok && context.mounted) {
+              _toast(context, strings.stopNoWhatsapp);
+            }
+          },
+        ),
+        const SizedBox(width: 10),
+        SquareAction(
+          icon: Icons.navigation,
+          label: strings.stopNavigate,
+          enabled: stop.hasPin,
+          color: CourierTheme.brand,
+          onTap: () async {
+            final ok = await launcher.navigateTo(
+              latitude: stop.latitude!,
+              longitude: stop.longitude!,
+              label: stop.customerName,
+            );
+            if (!ok && context.mounted) {
+              _toast(context, strings.stopNoMapsApp);
+            }
+          },
+        ),
+      ],
+    );
+  }
+
+  void _toast(BuildContext context, String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+}
+
+/// The three transitions, pinned to the bottom of the screen.
+class _ActionBar extends StatelessWidget {
+  const _ActionBar({
+    required this.stop,
+    required this.busy,
+    required this.onArrived,
+    required this.onDelivered,
+    required this.onFailed,
+  });
+
+  final RunStop stop;
+  final bool busy;
+  final VoidCallback onArrived;
+  final VoidCallback onDelivered;
+  final VoidCallback onFailed;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = context.s;
+
+    if (stop.isDelivered) {
+      // Nothing left to do. Showing disabled buttons would invite tapping.
+      return const SizedBox.shrink();
+    }
+
+    return Material(
+      color: CourierTheme.surfaceMuted,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            children: <Widget>[
+              if (!stop.hasArrived)
+                BigActionButton(
+                  label: strings.stopArrived,
+                  icon: Icons.location_on,
+                  color: CourierTheme.info,
+                  busy: busy,
+                  onPressed: onArrived,
+                ),
+              if (!stop.hasArrived) const SizedBox(height: 10),
+              BigActionButton(
+                label: strings.stopDelivered,
+                icon: Icons.check_circle_outline,
+                color: CourierTheme.success,
+                busy: busy,
+                onPressed: onDelivered,
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                onPressed: busy ? null : onFailed,
+                icon: const Icon(Icons.report_problem_outlined, size: 26),
+                label: Text(strings.stopFailed),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: CourierTheme.danger,
+                  side: const BorderSide(color: CourierTheme.danger, width: 2),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Banner extends StatelessWidget {
+  const _Banner({
+    required this.colour,
+    required this.icon,
+    required this.text,
+  });
+
+  final Color colour;
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: colour.withValues(alpha: 0.12),
+        border: Border.all(color: colour, width: 2),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: <Widget>[
+          Icon(icon, color: colour, size: 28),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: colour,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

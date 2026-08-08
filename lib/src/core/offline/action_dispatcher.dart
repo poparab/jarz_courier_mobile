@@ -1,0 +1,99 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
+
+import '../sync/offline_sync_service.dart';
+import 'offline_queue.dart';
+import 'queued_action.dart';
+
+/// The result of a courier's tap.
+///
+/// `queued` is not a failure. It is the normal outcome under a bridge, and the UI
+/// says so ("saved — will send when there is signal") rather than showing an
+/// error the courier can do nothing about.
+enum DispatchOutcome { sent, queued }
+
+class DispatchResult {
+  const DispatchResult(this.outcome, this.action, {this.reason});
+
+  final DispatchOutcome outcome;
+  final QueuedAction action;
+
+  /// English server/transport reason, for the log and the health screen. Never
+  /// rendered to the courier.
+  final String? reason;
+
+  bool get sent => outcome == DispatchOutcome.sent;
+}
+
+/// The single door every write goes through.
+///
+/// **Queue first, then send.** The inverse ordering — try the network and queue
+/// on failure — is what the POS app does inside a Dio error interceptor, and it
+/// loses the write whenever the failure mode is not one the interceptor happens
+/// to recognise. Here the record is durable before a socket is even opened, so
+/// the worst case is a delayed delivery, never a lost one.
+class ActionDispatcher {
+  ActionDispatcher({
+    required OfflineQueue queue,
+    required OfflineSyncService sync,
+    Uuid? uuid,
+  })  : _queue = queue,
+        _sync = sync,
+        _uuid = uuid ?? const Uuid();
+
+  final OfflineQueue _queue;
+  final OfflineSyncService _sync;
+  final Uuid _uuid;
+
+  /// Queues [payload] against [endpoint] and attempts an immediate send.
+  ///
+  /// [requestId] should be supplied when the caller already minted one (e.g. the
+  /// POD screen mints it at capture time so the photo and the transition share a
+  /// key). Otherwise one is generated here — once, and reused for every replay.
+  Future<DispatchResult> dispatch({
+    required ActionKind kind,
+    required String endpoint,
+    required Map<String, dynamic> payload,
+    String? requestId,
+    String? filePath,
+    String fileField = 'file',
+    String? label,
+  }) async {
+    final id = _uuid.v4();
+    final action = QueuedAction(
+      id: id,
+      kind: kind,
+      endpoint: endpoint,
+      payload: payload,
+      requestId: requestId ?? id,
+      createdAt: DateTime.now(),
+      filePath: filePath,
+      fileField: fileField,
+      label: label,
+    );
+
+    await _queue.enqueue(action);
+
+    final landed = await _sync.trySendNow(action);
+    if (landed) {
+      return DispatchResult(DispatchOutcome.sent, action);
+    }
+
+    final stored = await _queue.byId(id);
+    return DispatchResult(
+      DispatchOutcome.queued,
+      action,
+      reason: stored?.error,
+    );
+  }
+
+  /// A stable idempotency key callers can mint ahead of time.
+  String newRequestId() => _uuid.v4();
+}
+
+final actionDispatcherProvider = Provider<ActionDispatcher>((ref) {
+  return ActionDispatcher(
+    queue: ref.watch(offlineQueueProvider),
+    sync: ref.watch(offlineSyncServiceProvider),
+  );
+});

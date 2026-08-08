@@ -1,0 +1,100 @@
+name: jarz_courier
+description: "Jarz courier delivery app — run sheet, proof of delivery, cash and duty tracking."
+# Never publish: this is a private fleet app.
+publish_to: 'none'
+
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.8.1
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # Arabic material/cupertino strings + RTL directionality. Without this the
+  # Material widgets stay English even when the app locale is `ar`.
+  flutter_localizations:
+    sdk: flutter
+
+  # ── State / routing ─────────────────────────────────────────────────────
+  # Manual providers only — no riverpod_generator, no @riverpod annotations.
+  flutter_riverpod: ^2.6.1
+  go_router: ^16.3.0
+
+  # ── Transport / storage ─────────────────────────────────────────────────
+  dio: ^5.9.0
+  flutter_dotenv: ^6.0.0
+  flutter_secure_storage: ^9.2.4
+  hive: ^2.2.3
+  hive_flutter: ^1.1.0
+
+  # Ping buffer lives in a JSONL file so the foreground-service isolate and the
+  # UI isolate can both touch it — a Hive box cannot be open in two isolates.
+  path_provider: ^2.1.5
+
+  # ── Utilities ───────────────────────────────────────────────────────────
+  # `uuid` generates the request_id idempotency keys the backend dedupes on
+  # (COURIER_CONTRACTS.md §5 invariant 3). Not optional.
+  uuid: ^4.5.1
+  intl: ^0.20.2
+  collection: ^1.18.0
+  cupertino_icons: ^1.0.8
+
+  # ── Location ────────────────────────────────────────────────────────────
+  # geolocator gives the mock-location flag (`Position.isMocked`) that
+  # Delivery Proof.is_mocked needs, plus a distanceFilter-driven stream so
+  # tracking is motion-based rather than on a timer.
+  geolocator: ^14.0.0
+  # Foreground service with foregroundServiceType="location", the persistent
+  # notification, the boot receiver and the battery-optimisation /
+  # OEM-autostart escape hatches. Started from the foreground so
+  # ACCESS_BACKGROUND_LOCATION is never required.
+  flutter_foreground_task: ^9.1.0
+
+  # ── Maps ────────────────────────────────────────────────────────────────
+  # OSM tiles only. No Google Maps SDK, no billing, no API key.
+  # Pinned to the same majors the POS app runs so this is a known-good pair.
+  flutter_map: ^7.0.2
+  latlong2: ^0.9.1
+  # Navigation is a deeplink, not an embedded engine — also used for tel:,
+  # WhatsApp, and the OEM battery/autostart settings screens.
+  url_launcher: ^6.3.1
+
+  # ── Proof of delivery ───────────────────────────────────────────────────
+  image_picker: ^1.2.0
+  # A 3 MB camera JPEG over EDGE is a stalled courier. Compress before it
+  # ever reaches the upload queue.
+  flutter_image_compress: ^2.3.0
+  signature: ^6.0.0
+
+  # ── Device ──────────────────────────────────────────────────────────────
+  # No permission_handler: geolocator owns the location prompt and
+  # flutter_foreground_task owns the notification + battery-exemption prompts.
+  # A third permission library would just be a second source of truth.
+  #
+  # Device model + OS version for Courier Device binding, and the
+  # manufacturer string that picks the right OEM autostart deeplink.
+  device_info_plus: ^11.0.0
+  package_info_plus: ^9.0.1
+
+  # ── Push ────────────────────────────────────────────────────────────────
+  firebase_core: ^4.2.0
+  firebase_messaging: ^16.0.3
+
+  # No shorebird_code_push: shorebird.yaml keeps auto_update on, so patches land
+  # on launch with no in-app API. The package is only needed to drive updates
+  # manually, which this app does not do.
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - .env
+    - .env.local
+    - .env.staging
+    - .env.prod
+    - shorebird.yaml

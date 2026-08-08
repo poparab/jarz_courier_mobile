@@ -1,0 +1,287 @@
+import 'package:flutter/foundation.dart';
+
+/// One line of the item summary shown at the door.
+@immutable
+class StopItem {
+  const StopItem({required this.description, required this.qty});
+
+  final String description;
+  final double qty;
+
+  static StopItem fromJson(Map<String, dynamic> json) {
+    return StopItem(
+      description: (json['item_name'] ?? json['description'] ?? json['item_code'] ?? '')
+          .toString(),
+      qty: _number(json['qty']),
+    );
+  }
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'item_name': description,
+        'qty': qty,
+      };
+}
+
+/// One stop on today's run.
+///
+/// Backed by a **Sales Invoice**, not a trip line: the courier is assigned on
+/// `Sales Invoice.custom_courier_party`, so the run sheet is a query over
+/// submitted invoices in state `Out for Delivery`, branch-scoped
+/// (COURIER_APP_SPEC.md §3). There is no stop document, no `Courier Run` in P1,
+/// and `Delivery Trip` is not involved.
+@immutable
+class RunStop {
+  const RunStop({
+    required this.invoiceId,
+    required this.customerName,
+    this.displayId,
+    this.sequence = 0,
+    this.phone,
+    this.addressText,
+    this.landmark,
+    this.latitude,
+    this.longitude,
+    this.amountToCollect = 0,
+    this.isPaid = false,
+    this.items = const <StopItem>[],
+    this.notes,
+    this.arrivedAt,
+    this.deliveredAt,
+    this.attemptNo = 0,
+    this.failureReason,
+  });
+
+  /// Sales Invoice `name`. The id every API call is keyed on.
+  final String invoiceId;
+
+  /// The number staff and customers actually say out loud — the WooCommerce order
+  /// id where there is one. Never show the raw invoice name to a courier if this
+  /// is present; the two do not match and the customer only knows this one.
+  final String? displayId;
+
+  final String customerName;
+
+  /// `custom_delivery_sequence`. 0 means unsequenced; those sort last.
+  final int sequence;
+
+  final String? phone;
+  final String? addressText;
+  final String? landmark;
+
+  /// Resolved address pin, from the confidence ladder (COURIER_CONTRACTS.md §4).
+  /// Null when the address has never been pinned — which is exactly the gap the
+  /// door-pin database closes.
+  final double? latitude;
+  final double? longitude;
+
+  /// What to collect at the door. **The server's figure**, never derived here.
+  final double amountToCollect;
+
+  /// Already paid online, so nothing to collect.
+  final bool isPaid;
+
+  final List<StopItem> items;
+  final String? notes;
+
+  final DateTime? arrivedAt;
+  final DateTime? deliveredAt;
+
+  /// `custom_delivery_attempt_no` — incremented on every failure.
+  final int attemptNo;
+
+  /// `custom_delivery_failure_reason`; a `Delivery Failure Reason` name. Present
+  /// means the last attempt failed. Note the invoice **stays** in
+  /// `Out for Delivery` — a failed delivery is not a state change
+  /// (COURIER_CONTRACTS.md §5 invariant 4).
+  final String? failureReason;
+
+  bool get hasPin => latitude != null && longitude != null;
+  bool get hasArrived => arrivedAt != null;
+  bool get isDelivered => deliveredAt != null;
+  bool get hasFailed => failureReason != null && failureReason!.isNotEmpty;
+
+  /// What a courier calls the order.
+  String get label => (displayId?.trim().isNotEmpty ?? false)
+      ? displayId!.trim()
+      : invoiceId;
+
+  static RunStop fromJson(Map<String, dynamic> json) {
+    return RunStop(
+      invoiceId: (json['invoice_id'] ?? json['name'] ?? '').toString(),
+      displayId: json['display_id']?.toString() ??
+          json['woo_order_id']?.toString() ??
+          json['order_id']?.toString(),
+      customerName:
+          (json['customer_name'] ?? json['customer'] ?? '').toString(),
+      sequence: _int(json['sequence'] ?? json['custom_delivery_sequence']),
+      phone: json['phone']?.toString() ?? json['mobile_no']?.toString(),
+      addressText: json['address_text']?.toString() ?? json['address']?.toString(),
+      landmark: json['landmark']?.toString(),
+      latitude: _nullableNumber(json['latitude']),
+      longitude: _nullableNumber(json['longitude']),
+      amountToCollect:
+          _number(json['amount_to_collect'] ?? json['outstanding_amount']),
+      isPaid: json['is_paid'] == true || json['is_paid'] == 1,
+      items: (json['items'] is List)
+          ? (json['items'] as List)
+              .whereType<Map<dynamic, dynamic>>()
+              .map((e) => StopItem.fromJson(Map<String, dynamic>.from(e)))
+              .toList()
+          : const <StopItem>[],
+      notes: json['notes']?.toString(),
+      arrivedAt: _date(json['arrived_at']),
+      deliveredAt: _date(json['delivered_at']),
+      attemptNo: _int(json['attempt_no'] ?? json['custom_delivery_attempt_no']),
+      failureReason: json['failure_reason']?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'invoice_id': invoiceId,
+        if (displayId != null) 'display_id': displayId,
+        'customer_name': customerName,
+        'sequence': sequence,
+        if (phone != null) 'phone': phone,
+        if (addressText != null) 'address_text': addressText,
+        if (landmark != null) 'landmark': landmark,
+        if (latitude != null) 'latitude': latitude,
+        if (longitude != null) 'longitude': longitude,
+        'amount_to_collect': amountToCollect,
+        'is_paid': isPaid,
+        'items': items.map((e) => e.toJson()).toList(),
+        if (notes != null) 'notes': notes,
+        if (arrivedAt != null) 'arrived_at': arrivedAt!.toIso8601String(),
+        if (deliveredAt != null) 'delivered_at': deliveredAt!.toIso8601String(),
+        'attempt_no': attemptNo,
+        if (failureReason != null) 'failure_reason': failureReason,
+      };
+
+  /// Local echo of a transition, so the card updates the instant the courier taps
+  /// even when the write is queued. The server remains the source of truth on the
+  /// next refresh.
+  RunStop withLocalArrival(DateTime at) => _copy(arrivedAt: at);
+
+  RunStop withLocalDelivery(DateTime at) => _copy(deliveredAt: at);
+
+  RunStop withLocalFailure(String reason) =>
+      _copy(failureReason: reason, attemptNo: attemptNo + 1);
+
+  RunStop _copy({
+    DateTime? arrivedAt,
+    DateTime? deliveredAt,
+    String? failureReason,
+    int? attemptNo,
+  }) {
+    return RunStop(
+      invoiceId: invoiceId,
+      displayId: displayId,
+      customerName: customerName,
+      sequence: sequence,
+      phone: phone,
+      addressText: addressText,
+      landmark: landmark,
+      latitude: latitude,
+      longitude: longitude,
+      amountToCollect: amountToCollect,
+      isPaid: isPaid,
+      items: items,
+      notes: notes,
+      arrivedAt: arrivedAt ?? this.arrivedAt,
+      deliveredAt: deliveredAt ?? this.deliveredAt,
+      attemptNo: attemptNo ?? this.attemptNo,
+      failureReason: failureReason ?? this.failureReason,
+    );
+  }
+
+  /// Run order: sequenced stops first in sequence order, unsequenced after,
+  /// delivered ones pushed to the bottom so the next job is always at the top.
+  static int compare(RunStop a, RunStop b) {
+    if (a.isDelivered != b.isDelivered) return a.isDelivered ? 1 : -1;
+    final aSeq = a.sequence == 0 ? 1 << 30 : a.sequence;
+    final bSeq = b.sequence == 0 ? 1 << 30 : b.sequence;
+    if (aSeq != bSeq) return aSeq.compareTo(bSeq);
+    return a.invoiceId.compareTo(b.invoiceId);
+  }
+}
+
+/// A seeded `Delivery Failure Reason` (COURIER_CONTRACTS.md §6).
+///
+/// **Always fetched, never hardcoded.** The seed set is create-only on
+/// `after_migrate` and changes without an app release; a baked-in list would drift
+/// and `_resolve_failure_reason` would reject the stale codes with an error the
+/// courier cannot act on.
+@immutable
+class FailureReason {
+  const FailureReason({
+    required this.name,
+    required this.code,
+    required this.labelEn,
+    required this.labelAr,
+    this.nextAction,
+  });
+
+  /// The DocType `name` — this is the value written to
+  /// `custom_delivery_failure_reason`.
+  final String name;
+
+  final String code;
+  final String labelEn;
+  final String labelAr;
+
+  /// `Reschedule` | `Return` | `Cancel`. Informational for the courier; the
+  /// consequence is decided by the office.
+  final String? nextAction;
+
+  /// The label for the given locale, with a graceful fall-through: a reason seeded
+  /// without an Arabic label must still be selectable.
+  String labelFor(String localeName) {
+    if (localeName == 'ar' && labelAr.trim().isNotEmpty) return labelAr;
+    if (labelEn.trim().isNotEmpty) return labelEn;
+    return code;
+  }
+
+  static FailureReason fromJson(Map<String, dynamic> json) {
+    return FailureReason(
+      name: (json['name'] ?? json['code'] ?? '').toString(),
+      code: (json['code'] ?? json['name'] ?? '').toString(),
+      labelEn: (json['label_en'] ?? '').toString(),
+      labelAr: (json['label_ar'] ?? '').toString(),
+      nextAction: json['next_action']?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'name': name,
+        'code': code,
+        'label_en': labelEn,
+        'label_ar': labelAr,
+        if (nextAction != null) 'next_action': nextAction,
+      };
+}
+
+DateTime? _date(Object? value) {
+  if (value == null) return null;
+  return DateTime.tryParse(value.toString());
+}
+
+double _number(Object? value) {
+  if (value is num) return value.toDouble();
+  return double.tryParse(value?.toString() ?? '') ?? 0;
+}
+
+double? _nullableNumber(Object? value) {
+  if (value == null) return null;
+  if (value is num) {
+    // A literal 0/0 pin is Frappe's Float default, not a location in the Gulf of
+    // Guinea. Treat it as "no pin".
+    return value == 0 ? null : value.toDouble();
+  }
+  final parsed = double.tryParse(value.toString());
+  if (parsed == null || parsed == 0) return null;
+  return parsed;
+}
+
+int _int(Object? value) {
+  if (value is num) return value.toInt();
+  return int.tryParse(value?.toString() ?? '') ?? 0;
+}

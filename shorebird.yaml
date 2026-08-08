@@ -1,0 +1,7 @@
+# Shorebird configuration for the courier app.
+# NOTE: app_id must be created with `shorebird init` against THIS app id
+# (com.jarz.courier) and its OWN tester list. Never reuse the POS ids.
+app_id: REPLACE_WITH_SHOREBIRD_APP_ID
+flavors:
+  staging: REPLACE_WITH_SHOREBIRD_STAGING_ID
+  production: REPLACE_WITH_SHOREBIRD_PRODUCTION_ID

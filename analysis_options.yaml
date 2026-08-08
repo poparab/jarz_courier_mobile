@@ -1,0 +1,45 @@
+# Static analysis for the Jarz courier app.
+#
+# CI runs `flutter analyze`, which exits non-zero on ANY reported issue — infos
+# included. So a rule enabled here is a rule that must be clean, not a suggestion.
+
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  language:
+    strict-casts: true
+    strict-raw-types: true
+
+  errors:
+    # This app is offline-first: an unawaited write is a write that may never land,
+    # and the courier has already been told it saved. Treat it as an error.
+    unawaited_futures: error
+    # A discarded Future in a `catch` block is how a queued action silently dies.
+    discarded_futures: ignore
+    # TODOs are allowed but must be visible.
+    todo: info
+
+linter:
+  rules:
+    # ── Correctness ──────────────────────────────────────────────────────
+    always_declare_return_types: true
+    avoid_empty_else: true
+    avoid_slow_async_io: true
+    cancel_subscriptions: true
+    close_sinks: true
+    # Empty catch blocks are how a v16 rejection stayed invisible for a month on
+    # the backend side of this project. Same trap exists in Dart.
+    empty_catches: true
+    prefer_final_locals: true
+    unawaited_futures: true
+    unnecessary_await_in_return: true
+    use_build_context_synchronously: true
+
+    # ── Readability ──────────────────────────────────────────────────────
+    avoid_print: true
+    directives_ordering: true
+    prefer_single_quotes: true
+    require_trailing_commas: false
+    sort_child_properties_last: true
+    unnecessary_lambdas: true
+    unnecessary_parenthesis: true

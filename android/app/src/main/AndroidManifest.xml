@@ -1,0 +1,156 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- ══ Network ═══════════════════════════════════════════════════════ -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- ══ Location ══════════════════════════════════════════════════════
+         FINE + COARSE only.
+
+         ACCESS_BACKGROUND_LOCATION is DELIBERATELY ABSENT and must stay absent.
+         The tracking foreground service is always started from the foreground, in
+         direct response to the courier tapping "Start shift", so Android grants a
+         foregroundServiceType="location" service continued access on the
+         while-in-use grant alone. Declaring background location would:
+           * trigger a Google Play policy review of the entire app, with a
+             prominent-disclosure video submission and weeks of delay; and
+           * put a scary "Allow all the time" dialog in front of every courier,
+             which in the field is denied more often than not — and a denial there
+             is unrecoverable without a trip into system settings.
+         See COURIER_APP_SPEC.md C9.
+    ══════════════════════════════════════════════════════════════════════ -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
+    <!-- ══ Foreground service ════════════════════════════════════════════
+         FOREGROUND_SERVICE_LOCATION is required from Android 14 (API 34) for a
+         service whose type is "location". Without it startForeground() throws
+         SecurityException at runtime and the shift cannot start.
+    ══════════════════════════════════════════════════════════════════════ -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <!-- Resume tracking after a reboot mid-shift. flutter_foreground_task's
+         RebootReceiver keys off this; the task handler still refuses to start when
+         no duty session is stored, so a reboot cannot resurrect tracking after a
+         shift has ended. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <!-- The persistent tracking notification. Android 13+ runtime permission. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Lets the app ask to be exempted from Doze/App Standby. Without the
+         exemption a stock-Android handset still throttles the service after a few
+         hours of screen-off, which loses the tail of a long shift. -->
+    <uses-permission
+        android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
+    <!-- ══ Camera ════════════════════════════════════════════════════════
+         No CAMERA permission: image_picker delegates to the system camera app via
+         an intent, so the photo is captured by another process and handed back.
+         Declaring CAMERA here would prompt the courier for a permission the app
+         does not need.
+    ══════════════════════════════════════════════════════════════════════ -->
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+
+    <application
+        android:label="${appLabel}"
+        android:name="${applicationName}"
+        android:icon="@mipmap/ic_launcher">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:theme="@style/LaunchTheme"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:hardwareAccelerated="true"
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustResize">
+            <meta-data
+                android:name="io.flutter.embedding.android.NormalTheme"
+                android:resource="@style/NormalTheme" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <meta-data
+            android:name="flutterEmbedding"
+            android:value="2" />
+
+        <!-- ══ The tracking foreground service ═══════════════════════════
+             Do NOT rename: the class name is owned by flutter_foreground_task and
+             is what its platform code starts.
+
+             foregroundServiceType="location" is what tells Android this service
+             legitimately needs continued location access, and it is the pairing
+             with the while-in-use grant that removes any need for
+             ACCESS_BACKGROUND_LOCATION.
+
+             stopWithTask="false" — swiping the app away must NOT end tracking
+             mid-shift; only ending the shift does.
+        ══════════════════════════════════════════════════════════════════ -->
+        <service
+            android:name="com.pravera.flutter_foreground_task.service.ForegroundService"
+            android:foregroundServiceType="location"
+            android:stopWithTask="false"
+            android:exported="false" />
+
+        <!-- Push notification channel used when the server sends a
+             notification-shaped message. Data messages bypass this. -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="courier_duty_tracking" />
+    </application>
+
+    <!-- ══ Package visibility (Android 11+) ══════════════════════════════
+         canLaunchUrl() returns false for a scheme that is not declared here even
+         when a handler is installed, which would silently grey out the Call,
+         WhatsApp and Navigate buttons. Each entry maps to one courier action.
+    ══════════════════════════════════════════════════════════════════════ -->
+    <queries>
+        <!-- Call -->
+        <intent>
+            <action android:name="android.intent.action.DIAL" />
+            <data android:scheme="tel" />
+        </intent>
+        <!-- WhatsApp (wa.me) and the Maps web fallback -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="http" />
+        </intent>
+        <!-- Any maps app -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="geo" />
+        </intent>
+        <!-- Google Maps turn-by-turn -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="google.navigation" />
+        </intent>
+        <!-- Waze -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="waze" />
+        </intent>
+        <!-- OEM autostart / battery settings deeplinks -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+        </intent>
+        <!-- Required by the Flutter engine's ProcessTextPlugin -->
+        <intent>
+            <action android:name="android.intent.action.PROCESS_TEXT" />
+            <data android:mimeType="text/plain" />
+        </intent>
+    </queries>
+</manifest>

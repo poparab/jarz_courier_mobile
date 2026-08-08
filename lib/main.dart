@@ -1,0 +1,139 @@
+import 'dart:async';
+
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hive_flutter/hive_flutter.dart';
+
+import 'src/core/app.dart';
+import 'src/core/constants/storage_keys.dart';
+import 'src/core/diagnostics/error_reporter.dart';
+import 'src/core/env/env.dart';
+
+/// High-priority data messages must be handled even when the app is not running,
+/// so this has to be a top-level `vm:entry-point` function.
+///
+/// It does almost nothing on purpose: a background isolate has no UI, no Riverpod
+/// container and a few seconds to live. Waking the app is the whole job — the run
+/// sheet refreshes and the queue sweeps on resume.
+@pragma('vm:entry-point')
+Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  try {
+    if (Firebase.apps.isEmpty) {
+      await Firebase.initializeApp();
+    }
+  } catch (_) {
+    // Nothing useful to do here, and throwing from a background isolate handler
+    // just produces a platform-level crash report.
+  }
+}
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  _installGlobalErrorHandling();
+
+  // Every step below is individually survivable. A courier standing at a gate at
+  // 6am must get a usable app even if the env file is missing, Hive will not open,
+  // or Firebase is not configured on this build.
+  await _loadEnvSafely();
+  await _initStorageSafely();
+  await _initFirebaseSafely();
+
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.light,
+    ),
+  );
+
+  // Portrait only: this is a one-handed app used while standing, and a landscape
+  // layout for the action bar would be dead code.
+  await SystemChrome.setPreferredOrientations(<DeviceOrientation>[
+    DeviceOrientation.portraitUp,
+  ]);
+
+  runApp(const ProviderScope(child: JarzCourierApp()));
+}
+
+Future<void> _loadEnvSafely() async {
+  try {
+    await loadEnv();
+  } catch (error, stackTrace) {
+    ErrorReporter.instance.capture(
+      source: 'Env',
+      summary: 'Environment file failed to load; base URL may be empty',
+      error: error,
+      stackTrace: stackTrace,
+    );
+  }
+}
+
+/// Opens the settings box up front so `localeNotifierProvider` can read the stored
+/// locale synchronously — otherwise the first frame renders in the default locale
+/// and then visibly flips.
+Future<void> _initStorageSafely() async {
+  try {
+    await Hive.initFlutter();
+    if (!Hive.isBoxOpen(HiveBoxes.appSettings)) {
+      await Hive.openBox(HiveBoxes.appSettings);
+    }
+  } catch (error, stackTrace) {
+    ErrorReporter.instance.capture(
+      source: 'Storage',
+      summary: 'Hive unavailable; preferences and queue fall back to memory',
+      error: error,
+      stackTrace: stackTrace,
+      details: const <String, Object?>{'box': HiveBoxes.appSettings},
+    );
+  }
+}
+
+Future<void> _initFirebaseSafely() async {
+  try {
+    if (Firebase.apps.isEmpty) {
+      // Throws until `google-services.json` is added. Push is an optimisation, not
+      // a dependency — the app is fully usable without it.
+      await Firebase.initializeApp();
+    }
+    FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+  } catch (error, stackTrace) {
+    ErrorReporter.instance.capture(
+      source: 'Firebase',
+      summary: 'Firebase not configured; continuing without push',
+      error: error,
+      stackTrace: stackTrace,
+    );
+  }
+}
+
+void _installGlobalErrorHandling() {
+  FlutterError.onError = (details) {
+    FlutterError.presentError(details);
+    ErrorReporter.instance.capture(
+      source: 'Flutter',
+      summary: details.summary.toString(),
+      error: details.exception,
+      stackTrace: details.stack,
+    );
+  };
+
+  PlatformDispatcher.instance.onError = (error, stackTrace) {
+    ErrorReporter.instance.capture(
+      source: 'PlatformDispatcher',
+      summary: 'Unhandled platform error',
+      error: error,
+      stackTrace: stackTrace,
+    );
+    // Swallowed deliberately: an unhandled async error must not take down a
+    // courier mid-shift. It is captured and visible in Settings → Diagnostics.
+    return true;
+  };
+
+  if (kDebugMode) {
+    debugPrint('Jarz Courier starting (${resolveEnvName()})');
+  }
+}
