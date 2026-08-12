@@ -268,13 +268,43 @@ if ($remoteHash -ne $mainHash) {
 }
 Write-Info "main.dart.js hash matches ($mainHash)"
 
-try {
-    $response = Invoke-WebRequest -Uri $courierUrl -UseBasicParsing -TimeoutSec 30
-    Write-Info "$courierUrl -> HTTP $($response.StatusCode)"
+# Retried, because Traefik discovers the container's labels asynchronously and the
+# first attempt lands before it has. Without the retry a perfectly good deploy
+# reports a 404 answered by the ERPNext frontend, which sends you diagnosing a
+# routing bug that does not exist.
+$reachable = $false
+foreach ($attempt in 1..6) {
+    try {
+        $response = Invoke-WebRequest -Uri $courierUrl -UseBasicParsing -TimeoutSec 30
+        Write-Info "$courierUrl -> HTTP $($response.StatusCode) (attempt $attempt)"
+        $reachable = $true
+        break
+    }
+    catch {
+        if ($attempt -eq 6) {
+            Write-Warn "Could not reach $courierUrl after $attempt attempts: $($_.Exception.Message)"
+        }
+        else {
+            Start-Sleep -Seconds 5
+        }
+    }
 }
-catch {
-    Write-Warn "Could not reach $courierUrl : $($_.Exception.Message)"
-    Write-Warn 'If this is the first deploy, Traefik may need a moment to pick up the router.'
+
+if ($reachable) {
+    # A 200 from the ERPNext frontend would also look fine here, so confirm the
+    # answer came from OUR nginx: the health route exists only in courier.conf.
+    try {
+        $health = Invoke-WebRequest -Uri "$courierUrl`health" -UseBasicParsing -TimeoutSec 15
+        if ($health.Content.Trim() -ne 'ok') {
+            Write-Warn 'The /courier/health route did not answer "ok" — something else is serving this path.'
+        }
+        else {
+            Write-Info 'Served by the courier-web container (health route answered).'
+        }
+    }
+    catch {
+        Write-Warn 'The /courier/health route is not reachable; check the Traefik router priority.'
+    }
 }
 
 Write-Info 'Courier web deploy complete.'
