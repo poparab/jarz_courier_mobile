@@ -79,6 +79,9 @@ jobs:
       # bundle that loads index.html and then 404s every asset — which looks like
       # a broken deploy rather than a wrong build flag.
       - name: Build web
+        # No --no-wasm-dry-run: on Flutter 3.35 it changes the compile target
+        # rather than skipping the analysis, and the build then genuinely fails
+        # on `dart:html is not available` from flutter_secure_storage_web.
         run: flutter build web --release --base-href /courier/ --dart-define=ENV=staging
 
       - name: Assert the bundle is actually complete

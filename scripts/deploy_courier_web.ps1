@@ -195,14 +195,16 @@ try {
     # --base-href must match where nginx serves it, or index.html loads and every
     # asset 404s — which reads as a broken deploy rather than a wrong flag.
     #
-    # --no-wasm-dry-run because we compile to JS, and the dry run only reports that
-    # flutter_secure_storage_web cannot target wasm — true, irrelevant here, and
-    # printed to stderr on an otherwise perfect build.
+    # Do NOT add --no-wasm-dry-run to quieten the "Wasm dry run findings" notice.
+    # On Flutter 3.35 that flag does not skip the analysis, it changes the target,
+    # and the build then fails for real on `dart:html is not available` from
+    # flutter_secure_storage_web. The notice is harmless: it reports that this app
+    # could not *also* be compiled to WebAssembly, which nothing here asks for. It
+    # goes to stderr, which is why Invoke-Native exists.
     Invoke-Native -Exe 'flutter' -What 'flutter build web' -Arguments @(
         'build', 'web', '--release',
         '--base-href', '/courier/',
-        "--dart-define=ENV=$envDefine",
-        '--no-wasm-dry-run'
+        "--dart-define=ENV=$envDefine"
     )
 }
 finally { Pop-Location }
