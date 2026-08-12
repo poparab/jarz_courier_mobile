@@ -74,6 +74,39 @@ function Write-Info([string]$m) { Write-Host "[INFO] $m" -ForegroundColor Green 
 function Write-Step([string]$m) { Write-Host "[STEP] $m" -ForegroundColor Cyan }
 function Write-Warn([string]$m) { Write-Host "[WARN] $m" -ForegroundColor Yellow }
 
+function Invoke-Native {
+    <#
+      Runs a native executable and fails ONLY on a non-zero exit code.
+
+      PowerShell 5.1 wraps every stderr line from a native command in an
+      ErrorRecord, and under $ErrorActionPreference='Stop' that terminates the
+      script even when the command exited 0. `flutter build web` prints its
+      "Wasm dry run findings" to stderr on a completely successful build, so
+      without this the first green build aborts the deploy — the same trap that
+      has already bitten git, pip and bench in this repo's scripts.
+    #>
+    param(
+        [Parameter(Mandatory = $true)][string]$Exe,
+        [Parameter(Mandatory = $true)][string[]]$Arguments,
+        [string]$What
+    )
+    $label = $What
+    if (-not $label) { $label = $Exe }
+
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        & $Exe @Arguments
+        $code = $LASTEXITCODE
+    }
+    finally {
+        $ErrorActionPreference = $previous
+    }
+    if ($code -ne 0) {
+        throw "$label failed (exit $code)"
+    }
+}
+
 function Invoke-Remote([string]$Command) {
     # stderr merged on the REMOTE side. Redirecting a native command's stderr in
     # PowerShell 5.1 wraps each line in an ErrorRecord and sets $? to false even
@@ -161,8 +194,16 @@ try {
     $envDefine = if ($Environment -eq 'production') { 'prod' } else { 'staging' }
     # --base-href must match where nginx serves it, or index.html loads and every
     # asset 404s — which reads as a broken deploy rather than a wrong flag.
-    & flutter build web --release --base-href /courier/ --dart-define=ENV=$envDefine
-    if ($LASTEXITCODE -ne 0) { throw "flutter build web failed ($LASTEXITCODE)" }
+    #
+    # --no-wasm-dry-run because we compile to JS, and the dry run only reports that
+    # flutter_secure_storage_web cannot target wasm — true, irrelevant here, and
+    # printed to stderr on an otherwise perfect build.
+    Invoke-Native -Exe 'flutter' -What 'flutter build web' -Arguments @(
+        'build', 'web', '--release',
+        '--base-href', '/courier/',
+        "--dart-define=ENV=$envDefine",
+        '--no-wasm-dry-run'
+    )
 }
 finally { Pop-Location }
 
@@ -191,12 +232,15 @@ $mainHash = (Get-FileHash -Path $mainJs -Algorithm SHA256).Hash.ToLower()
 Write-Step 'Uploading bundle and container config'
 Invoke-Remote "mkdir -p $remoteRoot && rm -rf $remoteWebDir"
 
-& scp -o StrictHostKeyChecking=no -i $SshKeyPath -r "$buildDir" "${sshTarget}:$remoteRoot/"
-if ($LASTEXITCODE -ne 0) { throw "scp of the web bundle failed ($LASTEXITCODE)" }
+Invoke-Native -Exe 'scp' -What 'scp of the web bundle' -Arguments @(
+    '-o', 'StrictHostKeyChecking=no', '-i', $SshKeyPath, '-r', $buildDir, "${sshTarget}:$remoteRoot/"
+)
 
 foreach ($f in @('nginx.conf', 'Dockerfile', 'docker-compose.yml')) {
-    & scp -o StrictHostKeyChecking=no -i $SshKeyPath (Join-Path $localComposeDir $f) "${sshTarget}:$remoteRoot/$f"
-    if ($LASTEXITCODE -ne 0) { throw "scp of $f failed ($LASTEXITCODE)" }
+    Invoke-Native -Exe 'scp' -What "scp of $f" -Arguments @(
+        '-o', 'StrictHostKeyChecking=no', '-i', $SshKeyPath,
+        (Join-Path $localComposeDir $f), "${sshTarget}:$remoteRoot/$f"
+    )
 }
 
 # One compose file, two environments: the host comes from .env so the Traefik
