@@ -268,42 +268,43 @@ if ($remoteHash -ne $mainHash) {
 }
 Write-Info "main.dart.js hash matches ($mainHash)"
 
-# Retried, because Traefik discovers the container's labels asynchronously and the
-# first attempt lands before it has. Without the retry a perfectly good deploy
-# reports a 404 answered by the ERPNext frontend, which sends you diagnosing a
-# routing bug that does not exist.
-$reachable = $false
-foreach ($attempt in 1..6) {
+# Retried, and the health route is the condition rather than an afterthought.
+#
+# Two things race here. Traefik discovers container labels asynchronously, so an
+# early probe 404s from the ERPNext frontend catch-all; and during `compose up`
+# Traefik briefly still holds the OLD container as the backend, so the top-level
+# page can answer 200 while the new one is not serving yet. `/courier/health`
+# exists only in courier.conf and returns a literal `ok`, so it is the one probe
+# that distinguishes "our new container is serving" from both of those.
+$healthUrl = $courierUrl + 'health'
+$served = $false
+foreach ($attempt in 1..8) {
     try {
-        $response = Invoke-WebRequest -Uri $courierUrl -UseBasicParsing -TimeoutSec 30
-        Write-Info "$courierUrl -> HTTP $($response.StatusCode) (attempt $attempt)"
-        $reachable = $true
-        break
+        $health = Invoke-WebRequest -Uri $healthUrl -UseBasicParsing -TimeoutSec 15
+        if ($health.Content.Trim() -eq 'ok') {
+            Write-Info "Served by the courier-web container (attempt $attempt)"
+            $served = $true
+            break
+        }
     }
     catch {
-        if ($attempt -eq 6) {
-            Write-Warn "Could not reach $courierUrl after $attempt attempts: $($_.Exception.Message)"
-        }
-        else {
-            Start-Sleep -Seconds 5
-        }
+        # Fall through to the sleep; the last attempt reports.
     }
+    if ($attempt -lt 8) { Start-Sleep -Seconds 5 }
 }
 
-if ($reachable) {
-    # A 200 from the ERPNext frontend would also look fine here, so confirm the
-    # answer came from OUR nginx: the health route exists only in courier.conf.
+if (-not $served) {
+    Write-Warn "$healthUrl never answered 'ok'."
+    Write-Warn 'Check the Traefik router: a `priority` label on this container would'
+    Write-Warn 'REPLACE the length-based default and lose to the frontend catch-all.'
+}
+else {
     try {
-        $health = Invoke-WebRequest -Uri "$courierUrl`health" -UseBasicParsing -TimeoutSec 15
-        if ($health.Content.Trim() -ne 'ok') {
-            Write-Warn 'The /courier/health route did not answer "ok" — something else is serving this path.'
-        }
-        else {
-            Write-Info 'Served by the courier-web container (health route answered).'
-        }
+        $page = Invoke-WebRequest -Uri $courierUrl -UseBasicParsing -TimeoutSec 30
+        Write-Info "$courierUrl -> HTTP $($page.StatusCode)"
     }
     catch {
-        Write-Warn 'The /courier/health route is not reachable; check the Traefik router priority.'
+        Write-Warn "Health is up but $courierUrl failed: $($_.Exception.Message)"
     }
 }
 
