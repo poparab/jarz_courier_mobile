@@ -1,13 +1,13 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path_provider/path_provider.dart';
 
 import '../../../core/constants/tracking_config.dart';
 import '../../../core/diagnostics/error_reporter.dart';
 import 'models/location_ping.dart';
+import 'ping_file.dart';
+import 'ping_file_native.dart' if (dart.library.html) 'ping_file_web.dart';
 
 /// Durable buffer for location fixes, as an append-only JSONL file.
 ///
@@ -39,18 +39,20 @@ class PingBuffer {
 
   bool _memoryOnly = false;
   final List<String> _memory = <String>[];
-  File? _file;
+  PingFile? _file;
 
-  Future<File?> _resolveFile() async {
+  Future<PingFile?> _resolveFile() async {
     if (_memoryOnly) return null;
     final existing = _file;
     if (existing != null) return existing;
 
     try {
-      final dir = await getApplicationSupportDirectory();
-      final file = File('${dir.path}${Platform.pathSeparator}$fileName');
-      if (!file.existsSync()) {
-        await file.create(recursive: true);
+      final file = await openPingFile(fileName);
+      if (file == null) {
+        // No filesystem on this platform (web). Memory-only from here, which
+        // is the mode this class already has for tests and for a failed open.
+        _memoryOnly = true;
+        return null;
       }
       _file = file;
       return file;
@@ -77,7 +79,7 @@ class PingBuffer {
     }
 
     try {
-      await file.writeAsString('$encoded\n', mode: FileMode.writeOnlyAppend);
+      await file.appendLine(encoded);
     } catch (error, stackTrace) {
       ErrorReporter.instance.capture(
         source: 'PingBuffer.add',
@@ -105,12 +107,13 @@ class PingBuffer {
     final file = await _resolveFile();
     if (file == null) return;
     try {
-      final lines = await file.readAsLines();
+      final lines = await file.readLines();
       final overflow = lines.length - TrackingConfig.maxBufferedPings;
       if (overflow <= 0) return;
 
-      final kept = lines.skip(overflow).where((l) => l.trim().isNotEmpty);
-      await file.writeAsString('${kept.join('\n')}\n');
+      final kept =
+          lines.skip(overflow).where((l) => l.trim().isNotEmpty).toList();
+      await file.replaceAll(kept);
 
       ErrorReporter.instance.capture(
         source: 'PingBuffer',
@@ -162,7 +165,7 @@ class PingBuffer {
           .where((l) => l.trim().isNotEmpty)
           .skip(batch.consumed)
           .toList();
-      await file.writeAsString(kept.isEmpty ? '' : '${kept.join('\n')}\n');
+      await file.replaceAll(kept);
     } catch (error, stackTrace) {
       // Worst case the batch is re-sent. The server dedupes on nothing here, so
       // a duplicate breadcrumb is acceptable; losing the file is not.
@@ -190,13 +193,13 @@ class PingBuffer {
       return;
     }
     try {
-      await file.writeAsString('');
+      await file.truncate();
     } catch (_) {}
   }
 
-  Future<List<String>> _readLinesSafely(File file) async {
+  Future<List<String>> _readLinesSafely(PingFile file) async {
     try {
-      return await file.readAsLines();
+      return await file.readLines();
     } catch (_) {
       return const <String>[];
     }

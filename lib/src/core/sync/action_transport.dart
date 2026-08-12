@@ -1,11 +1,10 @@
-import 'dart:io';
-
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../network/dio_provider.dart';
 import '../network/frappe_envelope.dart';
 import '../offline/queued_action.dart';
+import 'attachment_source.dart';
 
 /// Puts one [QueuedAction] on the wire.
 ///
@@ -47,12 +46,19 @@ class ActionTransport {
     }
   }
 
-  Future<Map<String, dynamic>> _sendMultipart(QueuedAction action) async {
-    final path = action.filePath!;
+  /// The attachment itself, from wherever this platform keeps it.
+  ///
+  /// Native queues a path — a Hive record holding a base64 image would be
+  /// re-encoded on every queue read. Web has no filesystem, so the bytes travel in
+  /// the record; there is no third option there.
+  Future<MultipartFile> _attachmentPart(QueuedAction action) async {
+    final bytes = action.fileBytes;
+    if (bytes != null) {
+      return MultipartFile.fromBytes(bytes, filename: action.attachmentName);
+    }
 
-    // Sync stat on purpose: one cheap syscall, and the async variant trips
-    // `avoid_slow_async_io` for no benefit at this size.
-    if (!File(path).existsSync()) {
+    final path = action.filePath!;
+    if (!attachmentExists(path)) {
       // The file is gone — storage cleared, or the user wiped app data. Retrying
       // cannot bring it back, so park it now and let a human decide rather than
       // burning three attempts and a backoff window first.
@@ -62,6 +68,11 @@ class ActionTransport {
         endpoint: action.endpoint,
       );
     }
+    return multipartFromPath(path, action.attachmentName);
+  }
+
+  Future<Map<String, dynamic>> _sendMultipart(QueuedAction action) async {
+    final part = await _attachmentPart(action);
 
     try {
       final form = FormData.fromMap(<String, dynamic>{
@@ -69,10 +80,7 @@ class ActionTransport {
           (key, value) => MapEntry(key, value?.toString() ?? ''),
         ),
         'request_id': action.requestId,
-        action.fileField: await MultipartFile.fromFile(
-          path,
-          filename: path.split(Platform.pathSeparator).last,
-        ),
+        action.fileField: part,
       });
 
       final response = await _uploadDio.post<dynamic>(

@@ -1,30 +1,22 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../constants/timing_config.dart';
+import 'connectivity_probe_mobile.dart'
+    if (dart.library.html) 'connectivity_probe_web.dart' as platform;
 
 /// Polled reachability check.
 ///
-/// A DNS lookup rather than `connectivity_plus`, for the same reason the POS app
-/// does it: "attached to a cell tower" and "packets reach the ERP" are different
-/// facts, and only the second one matters here. Egyptian mobile data routinely
-/// reports a live connection while nothing gets through.
+/// The probe itself is platform-specific (see `connectivity_probe_mobile.dart` and
+/// its web sibling) because `dart:io` does not exist in a browser. The seam was
+/// already here — `_probe` is injected — so this only moves the default.
 class ConnectivityService {
   ConnectivityService({Future<bool> Function()? probe})
       : _probe = probe ?? _defaultProbe;
 
-  static Future<bool> _defaultProbe() async {
-    try {
-      final result = await InternetAddress.lookup('one.one.one.one')
-          .timeout(const Duration(seconds: 5));
-      return result.isNotEmpty && result.first.rawAddress.isNotEmpty;
-    } catch (_) {
-      return false;
-    }
-  }
+  static Future<bool> _defaultProbe() => platform.probeConnectivity();
 
   final Future<bool> Function() _probe;
   final StreamController<bool> _controller = StreamController<bool>.broadcast();

@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,6 +11,7 @@ import '../../../core/ui/courier_theme.dart';
 import '../../account/data/models/courier_statement.dart';
 import '../../account/state/statement_notifier.dart';
 import '../../pod/data/pod_capture_service.dart';
+import '../../pod/presentation/widgets/proof_image.dart';
 
 /// C6 — declare a cash hand-over.
 ///
@@ -118,12 +117,10 @@ class _DeclareDepositScreenState extends ConsumerState<DeclareDepositScreen> {
             if (_photo != null) ...<Widget>[
               ClipRRect(
                 borderRadius: BorderRadius.circular(12),
-                child: Image.file(
-                  File(_photo!.path),
+                child: buildProofImage(
+                  _photo!,
                   height: 180,
-                  width: double.infinity,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) => const SizedBox(
+                  fallback: const SizedBox(
                     height: 180,
                     child: Center(child: Icon(Icons.broken_image, size: 48)),
                   ),
@@ -201,7 +198,7 @@ class _DeclareDepositScreenState extends ConsumerState<DeclareDepositScreen> {
           method: _method,
           reference: _referenceController.text.trim(),
           notes: _notesController.text.trim(),
-          photoPath: _photo?.path,
+          photo: _photo,
         );
 
     if (!mounted) return;

@@ -1,6 +1,5 @@
 import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 
@@ -10,6 +9,7 @@ import '../../../core/offline/offline_queue.dart';
 import '../data/oem_autostart.dart';
 import '../data/ping_buffer.dart';
 import '../data/tracking_diagnostics.dart';
+import '../service/duty_tracking_service.dart';
 
 /// Which diagnostic a row represents. The UI maps these to localised labels; the
 /// enum never carries display text.
@@ -117,13 +117,16 @@ class TrackingHealthChecker {
     required OfflineQueue queue,
     required PingBuffer buffer,
     required DeviceIdentityService device,
+    required DutyTrackingService service,
   })  : _queue = queue,
         _buffer = buffer,
-        _device = device;
+        _device = device,
+        _service = service;
 
   final OfflineQueue _queue;
   final PingBuffer _buffer;
   final DeviceIdentityService _device;
+  final DutyTrackingService _service;
 
   Future<TrackingHealth> diagnose({bool dutyOpen = false}) async {
     final checks = <HealthCheck>[];
@@ -167,40 +170,43 @@ class TrackingHealthChecker {
       ),
     );
 
-    // ── Notification permission ───────────────────────────────────────────
+    // ── Foreground-service checks ─────────────────────────────────────────
     //
-    // A blocker, and not only for Android's sake: the persistent notification is
-    // the *promise* made on the consent screen made visible. Tracking with no
-    // visible indicator is precisely the thing that gets handsets sabotaged.
-    final notificationPermission = await _safe(
-      FlutterForegroundTask.checkNotificationPermission,
-      NotificationPermission.denied,
-    );
-    checks.add(
-      HealthCheck(
-        id: HealthCheckId.notificationPermission,
-        ok: notificationPermission == NotificationPermission.granted,
-        severity: HealthSeverity.blocker,
-        detail: notificationPermission.name,
-        fix: notificationPermission == NotificationPermission.permanently_denied
-            ? HealthFixAction.openAppSettings
-            : HealthFixAction.requestNotificationPermission,
-      ),
-    );
+    // Omitted entirely where there is no foreground service — the web build —
+    // rather than reported as failing or quietly passed.
+    //
+    // Reporting them as failing would be catastrophic rather than merely untidy:
+    // both are `blocker` severity, `canStartDuty` is false while any blocker is
+    // unresolved, and `DutyStartScreen._trackingGate` refuses to start a shift
+    // when `canStartDuty` is false. A browser has no notification channel and no
+    // battery allow-list, so those blockers could never be cleared and no courier
+    // could ever start a shift on the web — while the screen told them to change a
+    // battery setting their phone does not have.
+    //
+    // Reporting them as passing would be a different lie: a green row for a
+    // question that was never asked.
+    if (_service.supportsForegroundService) {
+      // A blocker, and not only for Android's sake: the persistent notification is
+      // the *promise* made on the consent screen made visible. Tracking with no
+      // visible indicator is precisely the thing that gets handsets sabotaged.
+      final notificationPermission = await _safe(
+        _service.notificationPermissionState,
+        TrackingPermissionState.unknown,
+      );
+      checks.add(
+        HealthCheck(
+          id: HealthCheckId.notificationPermission,
+          ok: notificationPermission == TrackingPermissionState.granted,
+          severity: HealthSeverity.blocker,
+          detail: notificationPermission.name,
+          fix: notificationPermission == TrackingPermissionState.permanentlyDenied
+              ? HealthFixAction.openAppSettings
+              : HealthFixAction.requestNotificationPermission,
+        ),
+      );
 
-    // ── Battery optimisation exemption ────────────────────────────────────
-    final exempt = await _safe(
-      () async => FlutterForegroundTask.isIgnoringBatteryOptimizations,
-      false,
-    );
-    checks.add(
-      HealthCheck(
-        id: HealthCheckId.batteryExemption,
-        ok: exempt,
-        severity: HealthSeverity.warning,
-        fix: HealthFixAction.requestBatteryExemption,
-      ),
-    );
+      checks.add(await _batteryExemptionCheck());
+    }
 
     // ── OEM autostart ─────────────────────────────────────────────────────
     //
@@ -223,23 +229,30 @@ class TrackingHealthChecker {
     }
 
     // ── Last successful ping ──────────────────────────────────────────────
+    //
+    // Also foreground-service-only. This row reports on *this app's* ping
+    // pipeline, and the web build has none — its positions come from OwnTracks,
+    // which this app cannot see. Showing "never" to a courier who is in fact being
+    // tracked would be a false alarm, and the fix it implies does not exist.
     final lastPing = await _safe(TrackingDiagnostics.lastFlushAt, null);
     final bufferDepth = await _safe(_buffer.depth, 0);
-    final stale = dutyOpen &&
-        (lastPing == null ||
-            DateTime.now().difference(lastPing) > TrackingConfig.staleAfter);
-    checks.add(
-      HealthCheck(
-        id: HealthCheckId.lastPing,
-        // Only meaningful while on duty. Off duty there are no pings by design,
-        // and flagging that as a fault would contradict the consent notice.
-        ok: !dutyOpen || !stale,
-        severity: HealthSeverity.warning,
-        detail: lastPing?.toIso8601String() ??
-            await _safe(TrackingDiagnostics.lastFlushError, null) ??
-            'never',
-      ),
-    );
+    if (_service.supportsForegroundService) {
+      final stale = dutyOpen &&
+          (lastPing == null ||
+              DateTime.now().difference(lastPing) > TrackingConfig.staleAfter);
+      checks.add(
+        HealthCheck(
+          id: HealthCheckId.lastPing,
+          // Only meaningful while on duty. Off duty there are no pings by design,
+          // and flagging that as a fault would contradict the consent notice.
+          ok: !dutyOpen || !stale,
+          severity: HealthSeverity.warning,
+          detail: lastPing?.toIso8601String() ??
+              await _safe(TrackingDiagnostics.lastFlushError, null) ??
+              'never',
+        ),
+      );
+    }
 
     // ── Action queue ──────────────────────────────────────────────────────
     final failed = await _queue.failedCount();
@@ -272,6 +285,16 @@ class TrackingHealthChecker {
     );
   }
 
+  Future<HealthCheck> _batteryExemptionCheck() async {
+    final exempt = await _safe(_service.isIgnoringBatteryOptimizations, false);
+    return HealthCheck(
+      id: HealthCheckId.batteryExemption,
+      ok: exempt,
+      severity: HealthSeverity.warning,
+      fix: HealthFixAction.requestBatteryExemption,
+    );
+  }
+
   /// A probe that throws must not take the whole diagnosis down — a broken check
   /// is itself a finding, and the courier needs the other seven rows.
   Future<T> _safe<T>(Future<T> Function() probe, T fallback) async {
@@ -288,5 +311,6 @@ final trackingHealthCheckerProvider = Provider<TrackingHealthChecker>((ref) {
     queue: ref.watch(offlineQueueProvider),
     buffer: ref.watch(pingBufferProvider),
     device: ref.watch(deviceIdentityServiceProvider),
+    service: ref.watch(dutyTrackingServiceProvider),
   );
 });

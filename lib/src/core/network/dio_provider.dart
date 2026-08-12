@@ -11,10 +11,20 @@ import 'cookie_manager.dart';
 /// Attaches the Frappe session and the multi-tenant site header, and clears a
 /// dead session on 401.
 ///
-/// Two deliberate differences from the POS app's `SessionInterceptor`:
+/// On **web the cookie handling is skipped entirely**, and that is not an
+/// optimisation — doing it would silently break the session:
 ///
-/// 1. **No web branch.** Android only, so cookies are always ours to set.
-/// 2. **It does not enqueue failed requests.** The POS version inspects the path
+/// * a browser refuses to let JavaScript set the `Cookie` header, so
+///   `attachTo` would be dropped by the XHR layer rather than raising; and
+/// * `Set-Cookie` is invisible to JS, so `saveFromResponse` would never fire and
+///   no `sid` would ever be stored.
+///
+/// The browser already sends and stores the session cookie for same-origin
+/// requests, which is what the courier web app is — it is served from the same
+/// host as the API. So the correct amount of cookie code on web is none.
+///
+/// One deliberate difference from the POS app's `SessionInterceptor`:
+/// **it does not enqueue failed requests.** The POS version inspects the path
 ///    for the substring `create` and pushes matching failures into the offline
 ///    queue from inside an error handler. That is both too narrow (it misses
 ///    every other write) and too magical (the caller cannot tell whether its
@@ -38,14 +48,16 @@ class SessionInterceptor extends Interceptor {
     RequestOptions options,
     RequestInterceptorHandler handler,
   ) async {
-    await _cookieManager.attachTo(options);
+    if (!kIsWeb) {
+      await _cookieManager.attachTo(options);
 
-    // Belt and braces: if the full cookie jar is missing but we still hold a
-    // sid, a bare `sid=` header authenticates just as well.
-    if (options.headers['Cookie'] == null) {
-      final sid = await _sessionManager.getSessionId();
-      if (sid != null && sid.isNotEmpty) {
-        options.headers['Cookie'] = 'sid=$sid';
+      // Belt and braces: if the full cookie jar is missing but we still hold a
+      // sid, a bare `sid=` header authenticates just as well.
+      if (options.headers['Cookie'] == null) {
+        final sid = await _sessionManager.getSessionId();
+        if (sid != null && sid.isNotEmpty) {
+          options.headers['Cookie'] = 'sid=$sid';
+        }
       }
     }
 
@@ -63,17 +75,19 @@ class SessionInterceptor extends Interceptor {
     Response<dynamic> response,
     ResponseInterceptorHandler handler,
   ) async {
-    await _cookieManager.saveFromResponse(response);
+    if (!kIsWeb) {
+      await _cookieManager.saveFromResponse(response);
 
-    final setCookie = response.headers['set-cookie'];
-    if (setCookie != null) {
-      for (final cookie in setCookie) {
-        if (cookie.startsWith('sid=')) {
-          final sid = cookie.split(';').first.split('=').last;
-          if (sid.isNotEmpty && sid != 'Guest') {
-            await _sessionManager.saveSessionId(sid);
+      final setCookie = response.headers['set-cookie'];
+      if (setCookie != null) {
+        for (final cookie in setCookie) {
+          if (cookie.startsWith('sid=')) {
+            final sid = cookie.split(';').first.split('=').last;
+            if (sid.isNotEmpty && sid != 'Guest') {
+              await _sessionManager.saveSessionId(sid);
+            }
+            break;
           }
-          break;
         }
       }
     }

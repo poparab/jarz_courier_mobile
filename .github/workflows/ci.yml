@@ -1,0 +1,94 @@
+name: CI
+
+# Continuous gate for BOTH targets this app now builds for.
+#
+# Why this exists separately from `Android Release`: that workflow is
+# workflow_dispatch-only, so until someone cut a release, nothing ran `flutter
+# analyze` or `flutter test` at all. A broken commit could sit on main for days
+# and then surface as a failed release — the worst moment to discover it, because
+# the release is usually being cut *because* couriers need the fix.
+#
+# The web job is the one that earns its keep. `analysis_options.yaml` is strict
+# and `flutter analyze` fails on any issue, but the analyzer resolves conditional
+# imports for the DEFAULT target, so a web-only compile error (a `dart:io` import
+# reached through the wrong branch, a plugin with no web implementation) is
+# invisible to it. Only a real `flutter build web` finds those. Without this job
+# they would surface inside the Android release, taking the courier APK channel
+# down with them.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: courier-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: "3.35.1"
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter pub get
+      # Bare, exactly as the release job runs it. `analysis_options.yaml` sets
+      # strict-casts, strict-raw-types and unawaited_futures: error, and the
+      # comment at the top of that file says a rule enabled there must be clean
+      # rather than merely advisory. Adding --no-fatal-infos here would let the
+      # release job fail on something CI called green.
+      - run: flutter analyze
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter pub get
+      # The VM runner, deliberately — NOT `--platform chrome`. Several test files
+      # reach `dart:io` transitively (ping_buffer, action_transport), which is
+      # correct for the Android build they cover and simply cannot compile for the
+      # browser. Adding a chrome runner would fail on files that have nothing to
+      # do with the web app.
+      - run: flutter test
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter pub get
+      # --base-href must match the path the bundle is served from
+      # (scripts/pos-web/nginx.conf serves it at /courier/). A mismatch produces a
+      # bundle that loads index.html and then 404s every asset — which looks like
+      # a broken deploy rather than a wrong build flag.
+      - name: Build web
+        run: flutter build web --release --base-href /courier/ --dart-define=ENV=staging
+
+      - name: Assert the bundle is actually complete
+        # `flutter build web` can exit 0 having produced a tree that cannot boot,
+        # so check for the entrypoints rather than trusting the exit code.
+        run: |
+          set -euo pipefail
+          for f in build/web/index.html build/web/main.dart.js build/web/flutter_bootstrap.js; do
+            test -s "$f" || { echo "::error::missing or empty $f"; exit 1; }
+          done
+          grep -q '<base href="/courier/">' build/web/index.html \
+            || { echo "::error::base href was not rewritten to /courier/"; exit 1; }
+          echo "web bundle OK ($(du -sh build/web | cut -f1))"

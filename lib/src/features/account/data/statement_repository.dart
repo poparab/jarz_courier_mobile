@@ -8,6 +8,7 @@ import '../../../core/network/frappe_envelope.dart';
 import '../../../core/offline/action_dispatcher.dart';
 import '../../../core/offline/json_cache.dart';
 import '../../../core/offline/queued_action.dart';
+import '../../pod/data/captured_file.dart';
 import 'models/courier_statement.dart';
 
 /// C6/C7 — the courier's statement (read) and the deposit declaration (write).
@@ -65,14 +66,16 @@ class StatementRepository {
     required DepositMethod method,
     String? reference,
     String? notes,
-    String? photoPath,
+    CapturedFile? photo,
     String? dutyName,
   }) {
     return _dispatcher.dispatch(
       kind: ActionKind.declareDeposit,
       endpoint: ApiEndpoints.declareDeposit,
-      // The receipt photo rides along as multipart when present.
-      filePath: photoPath,
+      // The receipt photo rides along as multipart when present. Path on native,
+      // bytes on web.
+      filePath: photo?.path,
+      fileBytes: photo?.data,
       // `Courier Deposit Declaration.photo` is the Attach field.
       fileField: 'photo',
       payload: <String, dynamic>{

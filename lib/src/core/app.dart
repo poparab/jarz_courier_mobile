@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/auth/state/auth_notifier.dart';
 import '../features/push/data/push_service.dart';
 import '../features/run/state/run_notifier.dart';
+import '../features/tracking/service/duty_tracking_service.dart';
 import 'connectivity/connectivity_service.dart';
 import 'localization/app_strings.dart';
 import 'localization/locale_notifier.dart';
@@ -130,8 +130,10 @@ class _AuthenticatedServicesState
     ref.read(offlineSyncServiceProvider).startPeriodicSync();
 
     // The isolate port must be initialised in the UI isolate before the foreground
-    // service can send it anything.
-    FlutterForegroundTask.initCommunicationPort();
+    // service can send it anything. Routed through the service rather than called
+    // on the plugin directly: importing `flutter_foreground_task` here would drag
+    // `dart:isolate` into the app shell and fail the web build outright.
+    ref.read(dutyTrackingServiceProvider).initCommunicationPort();
 
     // Re-register the FCM token on every launch. A token rotates on the device and
     // a stale one means the courier silently stops receiving assignments — a

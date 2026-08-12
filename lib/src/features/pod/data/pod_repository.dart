@@ -4,6 +4,7 @@ import '../../../core/constants/api_endpoints.dart';
 import '../../../core/offline/action_dispatcher.dart';
 import '../../../core/offline/queued_action.dart';
 import '../../tracking/data/models/location_ping.dart';
+import 'captured_file.dart';
 
 /// Which kind of evidence a proof carries. Mirrors
 /// `Delivery Proof.proof_type` (`Photo` / `Signature` / `OTP`).
@@ -52,7 +53,7 @@ class PodRepository {
     required String requestId,
     required ProofType proofType,
     required DateTime capturedAt,
-    String? filePath,
+    CapturedFile? file,
     String? recipientName,
     String? otp,
     String? notes,
@@ -63,7 +64,10 @@ class PodRepository {
       kind: ActionKind.uploadProof,
       endpoint: ApiEndpoints.uploadProof,
       requestId: requestId,
-      filePath: filePath,
+      // Path on native, bytes on web — the model carries whichever this platform
+      // produced, so nothing above here needs a platform branch.
+      filePath: file?.path,
+      fileBytes: file?.data,
       // `Delivery Proof.file` is the Attach field the server writes.
       fileField: 'file',
       payload: <String, dynamic>{

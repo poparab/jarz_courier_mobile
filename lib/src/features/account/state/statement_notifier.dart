@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/offline/action_dispatcher.dart';
 import '../../auth/state/auth_notifier.dart';
 import '../../duty/state/duty_notifier.dart';
+import '../../pod/data/captured_file.dart';
 import '../data/models/courier_statement.dart';
 import '../data/statement_repository.dart';
 
@@ -36,7 +37,7 @@ class StatementNotifier extends AsyncNotifier<CourierStatement> {
     required DepositMethod method,
     String? reference,
     String? notes,
-    String? photoPath,
+    CapturedFile? photo,
   }) async {
     final duty = ref.read(dutyNotifierProvider).duty;
 
@@ -45,7 +46,7 @@ class StatementNotifier extends AsyncNotifier<CourierStatement> {
       method: method,
       reference: reference,
       notes: notes,
-      photoPath: photoPath,
+      photo: photo,
       dutyName: duty?.name,
     );
 

@@ -70,6 +70,7 @@ class QueuedAction {
     this.status = QueuedActionStatus.pending,
     this.attempts = 0,
     this.filePath,
+    this.fileBytes,
     this.fileField = 'file',
     this.error,
     this.nextAttemptAt,
@@ -86,7 +87,20 @@ class QueuedAction {
   final int attempts;
 
   /// Local path of the compressed photo / signature PNG, when [kind.isUpload].
+  ///
+  /// Native only. A path rather than a blob because a Hive record holding a
+  /// base64 image is re-encoded on every queue read, and three pending proofs
+  /// would make the pending list slow to open.
   final String? filePath;
+
+  /// The attachment by value. Web only, where there is no filesystem to point at:
+  /// `image_picker_for_web` yields a `blob:` URL that `dart:io` cannot read and
+  /// that dies with the tab, so persisting one would produce a queue entry that
+  /// looks valid and can never be uploaded.
+  ///
+  /// Exactly one of [filePath] and [fileBytes] is ever set.
+  final Uint8List? fileBytes;
+
   final String fileField;
 
   final String? error;
@@ -111,7 +125,25 @@ class QueuedAction {
   /// carries a receipt photo sometimes and not others, and an OTP-only proof
   /// carries none at all — so deciding by kind would silently drop a courier's
   /// receipt photo for one of those cases.
-  bool get needsMultipart => filePath != null && filePath!.isNotEmpty;
+  bool get needsMultipart =>
+      (filePath != null && filePath!.isNotEmpty) ||
+      (fileBytes != null && fileBytes!.isNotEmpty);
+
+  /// Filename sent with the multipart part.
+  ///
+  /// Derived without `dart:io`: splitting on both separators rather than
+  /// `Platform.pathSeparator` costs nothing and keeps this model compilable for
+  /// the web build, where there is no `Platform`.
+  String get attachmentName {
+    final path = filePath;
+    if (path == null || path.isEmpty) {
+      return '$requestId-$fileField';
+    }
+    final segments = path.split(RegExp(r'[/\\]'));
+    return segments.isEmpty || segments.last.isEmpty
+        ? '$requestId-$fileField'
+        : segments.last;
+  }
 
   QueuedAction copyWith({
     QueuedActionStatus? status,
@@ -130,6 +162,7 @@ class QueuedAction {
       status: status ?? this.status,
       attempts: attempts ?? this.attempts,
       filePath: filePath,
+      fileBytes: fileBytes,
       fileField: fileField,
       error: error ?? this.error,
       nextAttemptAt:
@@ -148,6 +181,8 @@ class QueuedAction {
         'status': status.wireName,
         'attempts': attempts,
         if (filePath != null) 'file_path': filePath,
+        // Hive stores a Uint8List natively, so no base64 round-trip.
+        if (fileBytes != null) 'file_bytes': fileBytes,
         'file_field': fileField,
         if (error != null) 'error': error,
         if (nextAttemptAt != null)
@@ -170,6 +205,9 @@ class QueuedAction {
       status: QueuedActionStatus.fromWireName(json['status'] as String?),
       attempts: (json['attempts'] as num?)?.toInt() ?? 0,
       filePath: json['file_path'] as String?,
+      fileBytes: json['file_bytes'] is List<int>
+          ? Uint8List.fromList(json['file_bytes'] as List<int>)
+          : null,
       fileField: (json['file_field'] ?? 'file').toString(),
       error: json['error'] as String?,
       nextAttemptAt: json['next_attempt_at'] == null

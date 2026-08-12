@@ -43,18 +43,24 @@ Future<void> main() async {
   await _initStorageSafely();
   await _initFirebaseSafely();
 
-  SystemChrome.setSystemUIOverlayStyle(
-    const SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
-      statusBarIconBrightness: Brightness.light,
-    ),
-  );
+  if (!kIsWeb) {
+    SystemChrome.setSystemUIOverlayStyle(
+      const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.light,
+      ),
+    );
 
-  // Portrait only: this is a one-handed app used while standing, and a landscape
-  // layout for the action bar would be dead code.
-  await SystemChrome.setPreferredOrientations(<DeviceOrientation>[
-    DeviceOrientation.portraitUp,
-  ]);
+    // Portrait only: this is a one-handed app used while standing, and a landscape
+    // layout for the action bar would be dead code.
+    //
+    // Not applied on web. A browser window has no orientation to lock, and
+    // `setPreferredOrientations` on a desktop-sized viewport is at best a no-op
+    // and at worst a fight with the window manager.
+    await SystemChrome.setPreferredOrientations(<DeviceOrientation>[
+      DeviceOrientation.portraitUp,
+    ]);
+  }
 
   runApp(const ProviderScope(child: JarzCourierApp()));
 }
@@ -93,6 +99,21 @@ Future<void> _initStorageSafely() async {
 }
 
 Future<void> _initFirebaseSafely() async {
+  // Skipped on web, deliberately and for now.
+  //
+  // `Firebase.initializeApp()` with no `options:` reads `google-services.json`,
+  // which is Android-only; on web it needs an explicit `FirebaseOptions` plus a
+  // `firebase-messaging-sw.js` service worker. Worth doing, but push on iOS Safari
+  // additionally requires the courier to install the PWA to their home screen
+  // (16.4+), so half-wiring it here would produce a token nothing can deliver to.
+  //
+  // The web courier is looking at the screen while they work; the value of push is
+  // the *background* case, which Safari does not give us anyway. Left as a
+  // follow-up rather than a broken dependency.
+  if (kIsWeb) {
+    return;
+  }
+
   try {
     if (Firebase.apps.isEmpty) {
       // Throws until `google-services.json` is added. Push is an optimisation, not

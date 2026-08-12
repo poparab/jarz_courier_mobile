@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,6 +16,7 @@ import '../../tracking/data/foreground_location.dart';
 import '../../tracking/data/models/location_ping.dart';
 import '../data/pod_capture_service.dart';
 import '../data/pod_repository.dart';
+import 'widgets/proof_image.dart';
 
 /// C5 — proof of delivery.
 ///
@@ -143,14 +142,12 @@ class _PodCaptureScreenState extends ConsumerState<PodCaptureScreen> {
                 if (_photo != null) ...<Widget>[
                   ClipRRect(
                     borderRadius: BorderRadius.circular(12),
-                    child: Image.file(
-                      File(_photo!.path),
+                    // A proof we cannot render is a proof we should not claim to
+                    // hold — hence the explicit fallback rather than an empty box.
+                    child: buildProofImage(
+                      _photo!,
                       height: 200,
-                      width: double.infinity,
-                      fit: BoxFit.cover,
-                      // A proof we cannot render is a proof we should not claim to
-                      // hold.
-                      errorBuilder: (_, _, _) => const SizedBox(
+                      fallback: const SizedBox(
                         height: 200,
                         child: Center(child: Icon(Icons.broken_image, size: 48)),
                       ),
@@ -330,7 +327,7 @@ class _PodCaptureScreenState extends ConsumerState<PodCaptureScreen> {
           requestId: _requestId,
           proofType: proofType,
           capturedAt: capturedAt,
-          filePath: file?.path,
+          file: file,
           recipientName: _recipientController.text.trim(),
           otp: otp,
           fix: _fix,

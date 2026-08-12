@@ -58,10 +58,9 @@ class HealthFixer {
           return Geolocator.openLocationSettings();
 
         case HealthFixAction.requestNotificationPermission:
-          final permission = await _ref
+          return _ref
               .read(dutyTrackingServiceProvider)
               .requestNotificationPermission();
-          return permission.name == 'granted';
 
         case HealthFixAction.requestBatteryExemption:
           return _ref

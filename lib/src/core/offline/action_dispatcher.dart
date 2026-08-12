@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
@@ -56,6 +57,7 @@ class ActionDispatcher {
     required Map<String, dynamic> payload,
     String? requestId,
     String? filePath,
+    Uint8List? fileBytes,
     String fileField = 'file',
     String? label,
   }) async {
@@ -68,6 +70,7 @@ class ActionDispatcher {
       requestId: requestId ?? id,
       createdAt: DateTime.now(),
       filePath: filePath,
+      fileBytes: fileBytes,
       fileField: fileField,
       label: label,
     );
