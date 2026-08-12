@@ -3,6 +3,15 @@
 # DOMAIN_NAME is written into a .env beside this file by deploy_courier_web.ps1,
 # so the same compose serves staging and production without a per-environment
 # copy that can drift.
+# No `priority` label anywhere, deliberately. Traefik's default router priority is
+# the LENGTH of the rule, so `Host(...) && PathPrefix(/courier)` already outranks
+# the ERPNext frontend's bare `Host(...)` catch-all for the same host — which is
+# exactly how pos-web wins, and it carries no priority label either.
+#
+# Setting one explicitly REPLACES that computed value. An explicit `priority=20` is
+# lower than the ~31 the frontend's rule computes to, so it silently loses and
+# /courier/ gets answered by the ERPNext frontend as a 404. That is not a
+# hypothetical: it is what the first deploy of this file did.
 services:
   courier-web:
     build:
@@ -15,15 +24,10 @@ services:
       - "traefik.http.routers.courier-web-https.entrypoints=websecure"
       - "traefik.http.routers.courier-web-https.tls=true"
       - "traefik.http.routers.courier-web-https.tls.certresolver=main-resolver"
-      # Above the ERPNext frontend's default-priority catch-all for this host, the
-      # same way pos-web sits above it. Without this the frontend answers /courier
-      # with a 404 and the container is never reached.
-      - "traefik.http.routers.courier-web-https.priority=20"
       - "traefik.http.services.courier-web.loadbalancer.server.port=80"
       - "traefik.http.routers.courier-web-http.rule=Host(`${DOMAIN_NAME}`) && PathPrefix(`/courier`)"
       - "traefik.http.routers.courier-web-http.entrypoints=web"
       - "traefik.http.routers.courier-web-http.middlewares=redirect-to-https@docker"
-      - "traefik.http.routers.courier-web-http.priority=20"
 
     networks:
       - erp_frappe_network
