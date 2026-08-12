@@ -281,14 +281,27 @@ $served = $false
 foreach ($attempt in 1..8) {
     try {
         $health = Invoke-WebRequest -Uri $healthUrl -UseBasicParsing -TimeoutSec 15
-        if ($health.Content.Trim() -eq 'ok') {
+        # PowerShell 5.1 hands back .Content as a Byte[] for text/plain under
+        # -UseBasicParsing, not a string. Calling .Trim() on it throws, and a
+        # catch-all then reports a type error as a network failure — which is
+        # exactly how this check spent eight attempts "failing" against a server
+        # that was answering 200 the whole time.
+        $body = if ($health.Content -is [byte[]]) {
+            [System.Text.Encoding]::UTF8.GetString($health.Content)
+        }
+        else {
+            [string]$health.Content
+        }
+        if ($body.Trim() -eq 'ok') {
             Write-Info "Served by the courier-web container (attempt $attempt)"
             $served = $true
             break
         }
     }
     catch {
-        # Fall through to the sleep; the last attempt reports.
+        if ($attempt -eq 8) {
+            Write-Warn "Last health probe failed: $($_.Exception.Message)"
+        }
     }
     if ($attempt -lt 8) { Start-Sleep -Seconds 5 }
 }
