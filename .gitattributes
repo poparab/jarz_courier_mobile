@@ -1,0 +1,22 @@
+# Default: let Git normalise text in the repo and check out native endings.
+* text=auto
+
+# These are consumed by Linux, so they must keep LF in the working copy too —
+# `deploy_courier_web.ps1` scp's the working copy straight to the server, and
+# `core.autocrlf=true` (the default on the Windows machines this is built from)
+# would otherwise hand Docker a Dockerfile whose `RUN rm /etc/nginx/...` line ends
+# in a carriage return. The shell then looks for a path with a trailing \r and the
+# image build fails with a confusing "No such file or directory".
+*.sh            text eol=lf
+Dockerfile      text eol=lf
+*.conf          text eol=lf
+*.yml           text eol=lf
+*.yaml          text eol=lf
+
+# Binary, so Git must never try to normalise them.
+*.png           binary
+*.jpg           binary
+*.ttf           binary
+*.otf           binary
+*.keystore      binary
+*.jks           binary
