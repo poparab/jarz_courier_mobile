@@ -190,6 +190,18 @@ class EnglishStrings extends AppStrings {
   @override
   String get stopArrived => 'Arrived';
   @override
+  String get stopStartDelivery => 'Start delivery';
+  @override
+  String get stopStopSharing => 'Stop sharing';
+  @override
+  String get stopSharingLive => 'Customer can see you on the map';
+  @override
+  String get stopConfirmStartTitle => 'Start delivery to this customer?';
+  @override
+  String get stopConfirmStartBody =>
+      'They will see you moving on a live map until you deliver. Only this '
+      'customer can see you.';
+  @override
   String get stopDelivered => 'Delivered';
   @override
   String get stopFailed => 'Failed';

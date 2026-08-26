@@ -114,4 +114,17 @@ abstract final class TrackingDiagnostics {
     await FlutterForegroundTask.removeData(key: TaskDataKeys.dutyName);
     await FlutterForegroundTask.removeData(key: TaskDataKeys.lastPingError);
   }
+
+  /// Tell the service isolate whether a trip leg is open.
+  ///
+  /// The service uses it to choose its stationary keep-alive cadence: while a
+  /// customer is watching a live map, a courier stuck in traffic must keep
+  /// reporting or the marker dims. Written from the UI isolate the moment the
+  /// courier taps "Start delivery", so it is correct before the next tick.
+  static Future<void> writeLegOpen(bool open) async {
+    await FlutterForegroundTask.saveData(
+      key: TaskDataKeys.legOpen,
+      value: open ? '1' : '0',
+    );
+  }
 }

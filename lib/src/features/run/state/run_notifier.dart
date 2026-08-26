@@ -5,6 +5,7 @@ import '../../../core/offline/action_dispatcher.dart';
 import '../../auth/state/auth_notifier.dart';
 import '../../tracking/data/foreground_location.dart';
 import '../../tracking/data/models/location_ping.dart';
+import '../../tracking/data/tracking_diagnostics.dart';
 import '../data/models/run_stop.dart';
 import '../data/run_repository.dart';
 
@@ -63,6 +64,55 @@ class RunNotifier extends AsyncNotifier<List<RunStop>> {
     return result;
   }
 
+  /// "Start delivery" — the courier is setting off toward this customer.
+  ///
+  /// Two things happen locally beyond the queued write. The tapped stop's leg
+  /// opens optimistically so the button flips with no signal, and **every other
+  /// stop's leg is closed in the same patch** — mirroring what the server does,
+  /// so the run sheet cannot show two stops sharing at once during the window
+  /// before the next refresh.
+  Future<DispatchResult?> startLeg(String invoiceId) async {
+    final stop = stopById(invoiceId);
+    if (stop == null) return null;
+
+    final result = await _repository.startLeg(
+      invoiceId: invoiceId,
+      label: stop.label,
+    );
+
+    // Before the optimistic patch: the service isolate polls this, and a
+    // courier who taps Start while already stuck in traffic should get the fast
+    // cadence on the very next tick.
+    await TrackingDiagnostics.writeLegOpen(true);
+
+    final now = DateTime.now();
+    final current = state.valueOrNull;
+    if (current != null) {
+      final next = current.map((s) {
+        if (s.invoiceId == invoiceId) return s.withLocalLegStart(now);
+        return s.isLegOpen ? s.withLocalLegEnd(now) : s;
+      }).toList()
+        ..sort(RunStop.compare);
+      state = AsyncValue<List<RunStop>>.data(next);
+    }
+    return result;
+  }
+
+  /// "Stop sharing" — the courier is no longer driving to this stop.
+  Future<DispatchResult?> endLeg(String invoiceId) async {
+    final stop = stopById(invoiceId);
+    if (stop == null) return null;
+
+    final result = await _repository.endLeg(
+      invoiceId: invoiceId,
+      label: stop.label,
+    );
+
+    await TrackingDiagnostics.writeLegOpen(false);
+    _patch(stop.withLocalLegEnd(DateTime.now()));
+    return result;
+  }
+
   /// "Failed" — with a reason from the server's seeded set.
   Future<DispatchResult?> markFailed({
     required String invoiceId,
@@ -81,6 +131,7 @@ class RunNotifier extends AsyncNotifier<List<RunStop>> {
       label: stop.label,
     );
 
+    await TrackingDiagnostics.writeLegOpen(false);
     _patch(stop.withLocalFailure(failureReason));
     return result;
   }
@@ -105,6 +156,9 @@ class RunNotifier extends AsyncNotifier<List<RunStop>> {
       label: stop.label,
     );
 
+    // The server closed this leg as part of the delivery; mirror it here so the
+    // fast keep-alive cadence stops with the customer's map.
+    await TrackingDiagnostics.writeLegOpen(false);
     _patch(stop.withLocalDelivery(DateTime.now()));
     return result;
   }

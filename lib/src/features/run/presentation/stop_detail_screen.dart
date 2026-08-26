@@ -156,6 +156,8 @@ class _StopDetailScreenState extends ConsumerState<StopDetailScreen> {
           _ActionBar(
             stop: stop,
             busy: _busy,
+            onStartLeg: () => _startLeg(stop),
+            onStopSharing: () => _stopSharing(stop),
             onArrived: () => _markArrived(stop),
             onDelivered: () =>
                 context.push(AppRoutes.podCapture(stop.invoiceId)),
@@ -164,6 +166,34 @@ class _StopDetailScreenState extends ConsumerState<StopDetailScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _startLeg(RunStop stop) async {
+    final strings = context.s;
+    // Confirmed rather than instant: it turns on a live map for a member of the
+    // public, so a mis-tap in a pocket should not start broadcasting.
+    final confirmed = await confirmAction(
+      context,
+      title: strings.stopConfirmStartTitle,
+      body: strings.stopConfirmStartBody,
+      confirmLabel: strings.stopStartDelivery,
+    );
+    if (!confirmed || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await ref.read(runProvider.notifier).startLeg(stop.invoiceId);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _stopSharing(RunStop stop) async {
+    setState(() => _busy = true);
+    try {
+      await ref.read(runProvider.notifier).endLeg(stop.invoiceId);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _markArrived(RunStop stop) async {
@@ -294,11 +324,13 @@ class _ContactRow extends ConsumerWidget {
   }
 }
 
-/// The three transitions, pinned to the bottom of the screen.
+/// The transitions, pinned to the bottom of the screen.
 class _ActionBar extends StatelessWidget {
   const _ActionBar({
     required this.stop,
     required this.busy,
+    required this.onStartLeg,
+    required this.onStopSharing,
     required this.onArrived,
     required this.onDelivered,
     required this.onFailed,
@@ -306,6 +338,12 @@ class _ActionBar extends StatelessWidget {
 
   final RunStop stop;
   final bool busy;
+
+  /// "Start delivery". Distinct from Arrived, which is the END of the drive —
+  /// this is the moment it begins, and it is the only thing that opens the
+  /// customer's live map.
+  final VoidCallback onStartLeg;
+  final VoidCallback onStopSharing;
   final VoidCallback onArrived;
   final VoidCallback onDelivered;
   final VoidCallback onFailed;
@@ -327,6 +365,19 @@ class _ActionBar extends StatelessWidget {
           padding: const EdgeInsets.all(12),
           child: Column(
             children: <Widget>[
+              // The leg comes first because it happens first: the courier taps
+              // it when they set off, and Arrived when they get there.
+              if (!stop.isLegOpen)
+                BigActionButton(
+                  label: strings.stopStartDelivery,
+                  icon: Icons.navigation_outlined,
+                  color: CourierTheme.info,
+                  busy: busy,
+                  onPressed: onStartLeg,
+                )
+              else
+                _SharingBanner(busy: busy, onStopSharing: onStopSharing),
+              const SizedBox(height: 10),
               if (!stop.hasArrived)
                 BigActionButton(
                   label: strings.stopArrived,
@@ -394,6 +445,52 @@ class _Banner extends StatelessWidget {
                 color: colour,
               ),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+
+/// Shown in place of "Start delivery" while this stop's leg is open.
+///
+/// A courier is broadcasting their position to a customer, so it says so
+/// plainly rather than leaving the only evidence to be an absent button. The
+/// way out is deliberately understated — delivering is the normal end of a leg,
+/// and this is for the courier who set off and changed their mind.
+class _SharingBanner extends StatelessWidget {
+  const _SharingBanner({required this.busy, required this.onStopSharing});
+
+  final bool busy;
+  final VoidCallback onStopSharing;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = context.s;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: CourierTheme.info.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: CourierTheme.info, width: 2),
+      ),
+      child: Row(
+        children: <Widget>[
+          const Icon(Icons.podcasts, color: CourierTheme.info, size: 26),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              strings.stopSharingLive,
+              style: const TextStyle(
+                fontWeight: FontWeight.w600,
+                color: CourierTheme.info,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: busy ? null : onStopSharing,
+            child: Text(strings.stopStopSharing),
           ),
         ],
       ),

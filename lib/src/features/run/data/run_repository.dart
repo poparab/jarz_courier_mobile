@@ -132,6 +132,41 @@ class RunRepository {
     );
   }
 
+  /// The courier is setting off toward this customer.
+  ///
+  /// Opens that ONE customer's live map and driver card, and nothing else — no
+  /// state change, no outcome. The server closes the courier's other open legs
+  /// as part of the same call, so the app never has to end the previous one
+  /// first; a courier can be driving to exactly one address at a time.
+  Future<DispatchResult> startLeg({
+    required String invoiceId,
+    String? label,
+  }) {
+    return _dispatcher.dispatch(
+      kind: ActionKind.startLeg,
+      endpoint: ApiEndpoints.startLeg,
+      payload: <String, dynamic>{'invoice_id': invoiceId},
+      label: label ?? invoiceId,
+    );
+  }
+
+  /// Stop sharing this drive without delivering — the courier skipped the stop.
+  ///
+  /// Rarely needed: delivered and failed both close their own leg, and starting
+  /// a leg elsewhere closes this one. It exists for the courier who sets off,
+  /// changes their mind, and is not yet driving to anybody.
+  Future<DispatchResult> endLeg({
+    required String invoiceId,
+    String? label,
+  }) {
+    return _dispatcher.dispatch(
+      kind: ActionKind.endLeg,
+      endpoint: ApiEndpoints.endLeg,
+      payload: <String, dynamic>{'invoice_id': invoiceId},
+      label: label ?? invoiceId,
+    );
+  }
+
   /// Records the delivery.
   ///
   /// [requestId] is minted by the POD screen so this transition and the proof

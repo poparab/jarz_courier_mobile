@@ -57,4 +57,8 @@ abstract final class TrackingDiagnostics {
   static Future<int> bufferDepth() async => (_store['bufferDepth'] as int?) ?? 0;
 
   static Future<void> clear() async => _store.clear();
+
+  /// No-op on web: there is no second isolate, and Safari cannot report a
+  /// position in the background at all, so there is no cadence to switch.
+  static Future<void> writeLegOpen(bool open) async {}
 }

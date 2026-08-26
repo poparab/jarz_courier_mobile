@@ -9,6 +9,13 @@ enum ActionKind {
   markArrived('mark_arrived'),
   markDelivered('mark_delivered'),
   markFailed('mark_failed'),
+  /// The courier set off toward one customer. Gates that customer's live map,
+  /// so it is latency-sensitive — but it stays in the same FIFO lane as
+  /// everything else, because hoisting it would break the ordering
+  /// `mark_delivered` -> `upload_proof` depends on. Positions never delay it:
+  /// they travel in a separate ping buffer, not this queue.
+  startLeg('start_leg'),
+  endLeg('end_leg'),
   uploadProof('upload_proof'),
   declareDeposit('declare_deposit'),
   ingestPings('ingest_pings');

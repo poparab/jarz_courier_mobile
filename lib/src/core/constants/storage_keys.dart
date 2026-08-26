@@ -56,6 +56,11 @@ abstract final class TaskDataKeys {
   static const siteName = 'site_name';
   static const dutyName = 'duty_name';
 
+  /// `'1'` while this courier has an open trip leg — i.e. is driving toward one
+  /// customer who is watching a live map. The service isolate reads it to pick
+  /// its keep-alive cadence; see [TrackingConfig.legStationaryKeepAlive].
+  static const legOpen = 'leg_open';
+
   // ── written by the service isolate, read by the UI isolate ────────────
   static const lastPingAt = 'last_ping_at';
   static const lastPingError = 'last_ping_error';

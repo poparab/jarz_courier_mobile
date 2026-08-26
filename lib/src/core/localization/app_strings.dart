@@ -140,6 +140,14 @@ abstract class AppStrings {
   String get stopLandmark;
   String get stopNotes;
   String get stopArrived;
+
+  /// Trip leg. The courier is setting off toward this one customer, which is
+  /// what opens that customer's live map — see services/delivery_leg.
+  String get stopStartDelivery;
+  String get stopStopSharing;
+  String get stopSharingLive;
+  String get stopConfirmStartTitle;
+  String get stopConfirmStartBody;
   String get stopDelivered;
   String get stopFailed;
   String get stopNoPhone;

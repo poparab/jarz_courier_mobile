@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:geolocator/geolocator.dart';
 
+import '../../../core/constants/storage_keys.dart';
 import '../../../core/constants/timing_config.dart';
 import '../../../core/constants/tracking_config.dart';
 import '../../../core/diagnostics/error_reporter.dart';
@@ -169,10 +170,18 @@ class CourierTrackingHandler extends TaskHandler {
     final sinceFix = DateTime.now().difference(lastFix);
     if (sinceFix < TrackingConfig.stationaryAfter) return;
 
+    // While a leg is open a customer is watching this courier on a live map,
+    // and the ten-minute shift cadence would leave that marker dimmed through
+    // most of a traffic jam — the moment they are most likely to be looking.
+    final legOpen =
+        await FlutterForegroundTask.getData<String>(key: TaskDataKeys.legOpen);
+    final cadence = legOpen == '1'
+        ? TrackingConfig.legStationaryKeepAlive
+        : TrackingConfig.stationaryKeepAlive;
+
     final lastKeepAlive = _lastStationaryKeepAliveAt;
     if (lastKeepAlive != null &&
-        DateTime.now().difference(lastKeepAlive) <
-            TrackingConfig.stationaryKeepAlive) {
+        DateTime.now().difference(lastKeepAlive) < cadence) {
       return;
     }
 

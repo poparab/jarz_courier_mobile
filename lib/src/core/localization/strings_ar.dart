@@ -194,6 +194,18 @@ class ArabicStrings extends AppStrings {
   @override
   String get stopArrived => 'وصلت';
   @override
+  String get stopStartDelivery => 'ابدأ التوصيل';
+  @override
+  String get stopStopSharing => 'أوقف المشاركة';
+  @override
+  String get stopSharingLive => 'العميل شايفك على الخريطة';
+  @override
+  String get stopConfirmStartTitle => 'تبدأ التوصيل للعميل ده؟';
+  @override
+  String get stopConfirmStartBody =>
+      'هيشوفك على الخريطة وانت في الطريق لحد ما تسلّم. العميل ده بس هو اللي '
+      'هيشوفك.';
+  @override
   String get stopDelivered => 'سلّمت';
   @override
   String get stopFailed => 'مانفعش';

@@ -35,6 +35,22 @@ abstract final class TrackingConfig {
   /// pretending the courier is moving.
   static const stationaryKeepAlive = Duration(minutes: 10);
 
+  /// Keep-alive cadence while a **trip leg is open**, i.e. while a customer is
+  /// watching this courier on a live map.
+  ///
+  /// The 10-minute figure above is right for a whole shift and wrong for the
+  /// one window that is on screen. Cairo traffic makes a courier "parked" by
+  /// the 80 m filter within [stationaryAfter] while they are very much en
+  /// route, and the tracking page dims a marker that has not moved for two
+  /// minutes — so the customer most likely to be watching sees a stale dot for
+  /// most of a jam. 25 s keeps it live and comfortably inside the 20-30 s the
+  /// tracking page expects.
+  ///
+  /// Scoped to the open leg on purpose: one courier drives toward one customer
+  /// at a time, so this is a few minutes per stop, not a ten-hour drain on the
+  /// battery this profile was tuned to protect.
+  static const legStationaryKeepAlive = Duration(seconds: 25);
+
   /// Hard cap on the local buffer. A courier with no data for a whole shift must
   /// not fill the device; oldest fixes are dropped first because the most recent
   /// position is the one dispatch actually needs.

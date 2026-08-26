@@ -52,6 +52,8 @@ abstract final class ApiEndpoints {
   static const markDelivered =
       '/api/method/jarz_courier.api.run.mark_delivered';
   static const markFailed = '/api/method/jarz_courier.api.run.mark_failed';
+  static const startLeg = '/api/method/jarz_courier.api.run.start_leg';
+  static const endLeg = '/api/method/jarz_courier.api.run.end_leg';
 
   /// Failure reasons are seeded server-side (COURIER_CONTRACTS.md §6) and
   /// carry their own Arabic label. **Never hardcode this list in the app** —

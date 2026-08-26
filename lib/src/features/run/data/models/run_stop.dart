@@ -47,6 +47,8 @@ class RunStop {
     this.notes,
     this.arrivedAt,
     this.deliveredAt,
+    this.legStartedAt,
+    this.legEndedAt,
     this.attemptNo = 0,
     this.failureReason,
   });
@@ -86,6 +88,16 @@ class RunStop {
   final DateTime? arrivedAt;
   final DateTime? deliveredAt;
 
+  /// `custom_leg_started_at` / `custom_leg_ended_at` — when the courier set off
+  /// toward THIS customer, and when that drive ended.
+  ///
+  /// Not a delivery state. The leg exists only to decide who may watch the
+  /// courier move: dispatch sends a whole trip Out for Delivery at once, so
+  /// without it every customer in the slot would see the courier drive to the
+  /// others first.
+  final DateTime? legStartedAt;
+  final DateTime? legEndedAt;
+
   /// `custom_delivery_attempt_no` — incremented on every failure.
   final int attemptNo;
 
@@ -98,6 +110,17 @@ class RunStop {
   bool get hasPin => latitude != null && longitude != null;
   bool get hasArrived => arrivedAt != null;
   bool get isDelivered => deliveredAt != null;
+
+  /// Mirrors `jarz_pos.services.delivery_leg.is_leg_open`, including the tie:
+  /// equal timestamps mean a leg opened and closed in the same save, which is
+  /// what a delivered or failed outcome writes. Never `isAfter`-or-equal.
+  bool get isLegOpen {
+    final started = legStartedAt;
+    if (started == null) return false;
+    final ended = legEndedAt;
+    if (ended == null) return true;
+    return started.isAfter(ended);
+  }
   bool get hasFailed => failureReason != null && failureReason!.isNotEmpty;
 
   /// What a courier calls the order.
@@ -131,6 +154,8 @@ class RunStop {
       notes: json['notes']?.toString(),
       arrivedAt: _date(json['arrived_at']),
       deliveredAt: _date(json['delivered_at']),
+      legStartedAt: _date(json['leg_started_at']),
+      legEndedAt: _date(json['leg_ended_at']),
       attemptNo: _int(json['attempt_no'] ?? json['custom_delivery_attempt_no']),
       failureReason: json['failure_reason']?.toString(),
     );
@@ -152,6 +177,9 @@ class RunStop {
         if (notes != null) 'notes': notes,
         if (arrivedAt != null) 'arrived_at': arrivedAt!.toIso8601String(),
         if (deliveredAt != null) 'delivered_at': deliveredAt!.toIso8601String(),
+        if (legStartedAt != null)
+          'leg_started_at': legStartedAt!.toIso8601String(),
+        if (legEndedAt != null) 'leg_ended_at': legEndedAt!.toIso8601String(),
         'attempt_no': attemptNo,
         if (failureReason != null) 'failure_reason': failureReason,
       };
@@ -161,7 +189,15 @@ class RunStop {
   /// next refresh.
   RunStop withLocalArrival(DateTime at) => _copy(arrivedAt: at);
 
-  RunStop withLocalDelivery(DateTime at) => _copy(deliveredAt: at);
+  /// Optimistic open, so the button flips the moment the courier taps it even
+  /// with no signal. The queued `start_leg` is what actually opens the map.
+  RunStop withLocalLegStart(DateTime at) =>
+      _copy(legStartedAt: at, legEndedAt: DateTime.fromMillisecondsSinceEpoch(0));
+
+  RunStop withLocalLegEnd(DateTime at) => _copy(legEndedAt: at);
+
+  RunStop withLocalDelivery(DateTime at) =>
+      _copy(deliveredAt: at, legEndedAt: at);
 
   RunStop withLocalFailure(String reason) =>
       _copy(failureReason: reason, attemptNo: attemptNo + 1);
@@ -169,6 +205,8 @@ class RunStop {
   RunStop _copy({
     DateTime? arrivedAt,
     DateTime? deliveredAt,
+    DateTime? legStartedAt,
+    DateTime? legEndedAt,
     String? failureReason,
     int? attemptNo,
   }) {
@@ -188,6 +226,8 @@ class RunStop {
       notes: notes,
       arrivedAt: arrivedAt ?? this.arrivedAt,
       deliveredAt: deliveredAt ?? this.deliveredAt,
+      legStartedAt: legStartedAt ?? this.legStartedAt,
+      legEndedAt: legEndedAt ?? this.legEndedAt,
       attemptNo: attemptNo ?? this.attemptNo,
       failureReason: failureReason ?? this.failureReason,
     );
