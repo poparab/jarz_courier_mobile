@@ -12,6 +12,8 @@ export 'duty_tracking_service_api.dart';
 /// implementation files know which platform they are. `flutter_foreground_task`
 /// is reachable from exactly one of them, which is what keeps its `dart:isolate`
 /// dependency out of the web build.
-final dutyTrackingServiceProvider = Provider<DutyTrackingService>((ref) {
-  return createDutyTrackingService();
-});
+// The web implementation reports positions through the app's own ping buffer and
+// uplink while the tab is in the foreground, so the factory takes the container.
+// Native ignores the argument: its work happens in the service isolate.
+final dutyTrackingServiceProvider =
+    Provider<DutyTrackingService>(createDutyTrackingService);

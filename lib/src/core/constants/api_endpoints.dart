@@ -78,4 +78,15 @@ abstract final class ApiEndpoints {
   /// rather than dropping fixes on the floor — see `PingBuffer`.
   static const ingestPings =
       '/api/method/jarz_courier.api.tracking.ingest_pings';
+
+  // ── iPhone tracking (web build) ─────────────────────────────────────────
+  /// Everything OwnTracks needs to point at us, for the signed-in courier —
+  /// including an `owntracks:///config?inline=` URL that imports it in one tap.
+  static const getOwntracksSetup =
+      '/api/method/jarz_courier.api.tracking.get_owntracks_setup';
+
+  /// What the server last heard from this courier's tracker. The only proof a
+  /// courier has that OwnTracks is working, since it has no UI of ours.
+  static const getMyTrackingStatus =
+      '/api/method/jarz_courier.api.tracking.get_my_tracking_status';
 }

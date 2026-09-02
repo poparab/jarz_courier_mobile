@@ -413,6 +413,60 @@ class ArabicStrings extends AppStrings {
   String get healthOemUnknown =>
       'مش لاقي شاشة التشغيل التلقائي للموبايل ده. دوّر عليها في إعدادات البطارية.';
 
+  @override
+  String get iphoneSetupTitle => 'تتبع الموقع على الآيفون';
+  @override
+  String get iphoneSetupIntro =>
+      'سفاري مش بيقدر يبعت موقعك في الخلفية. نزّل برنامج OwnTracks المجاني، '
+      'وبعدين استورد إعداداتك بضغطة واحدة.';
+  @override
+  String get iphoneSetupInstall => 'تنزيل OwnTracks';
+  @override
+  String get iphoneSetupImport => 'استيراد إعداداتي في OwnTracks';
+  @override
+  String get iphoneSetupCopyLink => 'نسخ رابط الإعداد';
+  @override
+  String get iphoneSetupLinkCopied => 'الرابط اتنسخ';
+  @override
+  String get iphoneSetupChecklistTitle => 'وبعدين راجع إعدادات الآيفون';
+  @override
+  String get iphoneSetupStepAlways =>
+      'OwnTracks ← الموقع ← دائمًا (مش "أثناء الاستخدام")';
+  @override
+  String get iphoneSetupStepPrecise => 'OwnTracks ← الموقع ← الموقع الدقيق شغّال';
+  @override
+  String get iphoneSetupStepBackgroundRefresh =>
+      'عام ← تحديث التطبيقات في الخلفية ← OwnTracks شغّال';
+  @override
+  String get iphoneSetupStepLowPower =>
+      'البطارية ← نمط الطاقة المنخفضة مقفول طول الشيفت';
+  @override
+  String get iphoneSetupStepHomeScreen =>
+      'في سفاري: مشاركة ← إضافة إلى الشاشة الرئيسية، وافتح البرنامج من هناك';
+  @override
+  String get iphoneSetupFailed => 'مقدرناش نحمّل إعداد الآيفون. جرّب تاني.';
+  @override
+  String get iphoneStatusTitle => 'شغّال ولا لأ؟';
+  @override
+  String get iphoneStatusNever => 'السيرفر ما وصلهوش أي موقع من تليفونك لسه';
+  @override
+  String iphoneStatusHeardAgo(int seconds) => seconds < 90
+      ? 'آخر موقع وصل من $seconds ثانية'
+      : 'آخر موقع وصل من ${(seconds / 60).round()} دقيقة';
+  @override
+  String get iphoneStatusModeMove => 'وضع التتبع: مستمر';
+  @override
+  String get iphoneStatusModeSignificant => 'وضع التتبع: توفير بطارية';
+  @override
+  String get iphoneStatusModeUnknown => 'وضع التتبع: لسه ما اتبلغش';
+  @override
+  String iphoneStatusStops(int open, int pinned) =>
+      '$open أوردر خارج، $pinned منهم عليهم دبوس على الخريطة';
+  @override
+  String get iphoneStatusDutyOpen => 'الشيفت مفتوح';
+  @override
+  String get iphoneStatusDutyClosed => 'مفيش شيفت مفتوح';
+
   // ── Pending actions ────────────────────────────────────────────────────
   @override
   String get pendingTitle => 'حاجات مستنية';

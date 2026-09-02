@@ -11,6 +11,7 @@ import '../../../core/ui/status_views.dart';
 import '../data/oem_autostart.dart';
 import '../health/tracking_health.dart';
 import '../state/tracking_notifier.dart';
+import 'iphone_tracking_section.dart';
 
 /// C10 — the self-diagnosis screen.
 ///
@@ -93,6 +94,9 @@ class _HealthBody extends ConsumerWidget {
         ),
         for (final check in health.checks)
           _CheckRow(check: check, health: health),
+        // Renders nothing on Android. On web it is the whole tracking story:
+        // OwnTracks setup in two taps, and what the server last heard.
+        const IphoneTrackingSection(),
         const Divider(height: 32),
         const _FailedActionsSection(),
       ],

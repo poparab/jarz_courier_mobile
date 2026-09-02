@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../../../core/constants/storage_keys.dart';
@@ -382,4 +383,7 @@ class NativeDutyTrackingService implements DutyTrackingService {
   }
 }
 
-DutyTrackingService createDutyTrackingService() => NativeDutyTrackingService();
+/// [ref] is unused here: the native service's work happens in the foreground
+/// service isolate, which has no provider container.
+DutyTrackingService createDutyTrackingService(Ref ref) =>
+    NativeDutyTrackingService();

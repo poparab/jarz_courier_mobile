@@ -252,6 +252,30 @@ abstract class AppStrings {
   String get healthAutostartHint;
   String get healthOemUnknown;
 
+  // ── iPhone tracking (web build) ────────────────────────────────────────
+  String get iphoneSetupTitle;
+  String get iphoneSetupIntro;
+  String get iphoneSetupInstall;
+  String get iphoneSetupImport;
+  String get iphoneSetupCopyLink;
+  String get iphoneSetupLinkCopied;
+  String get iphoneSetupChecklistTitle;
+  String get iphoneSetupStepAlways;
+  String get iphoneSetupStepPrecise;
+  String get iphoneSetupStepBackgroundRefresh;
+  String get iphoneSetupStepLowPower;
+  String get iphoneSetupStepHomeScreen;
+  String get iphoneSetupFailed;
+  String get iphoneStatusTitle;
+  String get iphoneStatusNever;
+  String iphoneStatusHeardAgo(int seconds);
+  String get iphoneStatusModeMove;
+  String get iphoneStatusModeSignificant;
+  String get iphoneStatusModeUnknown;
+  String iphoneStatusStops(int open, int pinned);
+  String get iphoneStatusDutyOpen;
+  String get iphoneStatusDutyClosed;
+
   // ── Pending actions ────────────────────────────────────────────────────
   String get pendingTitle;
   String get pendingEmpty;

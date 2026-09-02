@@ -409,6 +409,60 @@ class EnglishStrings extends AppStrings {
   String get healthOemUnknown =>
       'No autostart screen found for this phone. Look under battery settings.';
 
+  @override
+  String get iphoneSetupTitle => 'iPhone location tracking';
+  @override
+  String get iphoneSetupIntro =>
+      'Safari cannot send your location in the background. Install the free '
+      'OwnTracks app, then import your settings with one tap.';
+  @override
+  String get iphoneSetupInstall => 'Install OwnTracks';
+  @override
+  String get iphoneSetupImport => 'Import my settings into OwnTracks';
+  @override
+  String get iphoneSetupCopyLink => 'Copy setup link';
+  @override
+  String get iphoneSetupLinkCopied => 'Link copied';
+  @override
+  String get iphoneSetupChecklistTitle => 'Then check in iPhone Settings';
+  @override
+  String get iphoneSetupStepAlways =>
+      'OwnTracks → Location → Always (not "While Using")';
+  @override
+  String get iphoneSetupStepPrecise => 'OwnTracks → Location → Precise Location ON';
+  @override
+  String get iphoneSetupStepBackgroundRefresh =>
+      'General → Background App Refresh → OwnTracks ON';
+  @override
+  String get iphoneSetupStepLowPower =>
+      'Battery → Low Power Mode OFF during your shift';
+  @override
+  String get iphoneSetupStepHomeScreen =>
+      'In Safari, Share → Add to Home Screen, and open this app from there';
+  @override
+  String get iphoneSetupFailed => 'Could not load the iPhone setup. Try again.';
+  @override
+  String get iphoneStatusTitle => 'Is it working?';
+  @override
+  String get iphoneStatusNever => 'The server has never heard from your phone';
+  @override
+  String iphoneStatusHeardAgo(int seconds) => seconds < 90
+      ? 'Last position received $seconds s ago'
+      : 'Last position received ${(seconds / 60).round()} min ago';
+  @override
+  String get iphoneStatusModeMove => 'Tracking mode: continuous';
+  @override
+  String get iphoneStatusModeSignificant => 'Tracking mode: battery saving';
+  @override
+  String get iphoneStatusModeUnknown => 'Tracking mode: not reported yet';
+  @override
+  String iphoneStatusStops(int open, int pinned) =>
+      '$open orders out, $pinned with a map pin';
+  @override
+  String get iphoneStatusDutyOpen => 'Shift is open';
+  @override
+  String get iphoneStatusDutyClosed => 'No open shift';
+
   // ── Pending actions ────────────────────────────────────────────────────
   @override
   String get pendingTitle => 'Waiting actions';
