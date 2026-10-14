@@ -10,6 +10,7 @@ import '../../../core/offline/action_dispatcher.dart';
 import '../../../core/offline/json_cache.dart';
 import '../../../core/offline/queued_action.dart';
 import '../../tracking/data/models/location_ping.dart';
+import 'models/action_gate.dart';
 import 'models/run_stop.dart';
 
 /// C3/C4 — the run sheet and the three delivery transitions.
@@ -37,6 +38,11 @@ class RunRepository {
   final ActionDispatcher _dispatcher;
   final JsonCache _cache;
 
+  /// The gate settings from the last successful run fetch. Disabled until the
+  /// server says otherwise — including when serving the cached sheet, because a
+  /// gate hint computed from stale knowledge is worse than no hint.
+  ActionGate lastGate = ActionGate.disabled;
+
   /// Today's stops, ordered. Falls back to the cache so a courier in a stairwell
   /// still has the address of the door they are standing at.
   Future<List<RunStop>> getMyRun({bool allowCache = true}) async {
@@ -46,6 +52,7 @@ class RunRepository {
         response,
         endpoint: ApiEndpoints.getMyRun,
       );
+      lastGate = ActionGate.fromJson(payload['action_gate']);
       final raw = FrappeEnvelope.listOf(payload, 'stops');
       final stops = raw.map(RunStop.fromJson).toList()..sort(RunStop.compare);
       await _cache.writeList(
@@ -178,6 +185,7 @@ class RunRepository {
     DeliveryFix? fix,
     double? collectedAmount,
     String? recipientName,
+    String? deliveryCode,
     String? label,
   }) {
     return _dispatcher.dispatch(
@@ -189,6 +197,7 @@ class RunRepository {
         'collected_amount': ?collectedAmount,
         if (recipientName != null && recipientName.isNotEmpty)
           'recipient_name': recipientName,
+        'delivery_code': ?deliveryCode,
         ...?fix?.toPayload(),
       },
       label: label ?? invoiceId,

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jarz_courier/src/core/network/frappe_envelope.dart';
+import 'package:jarz_courier/src/core/offline/action_dispatcher.dart';
 import 'package:jarz_courier/src/core/offline/offline_queue.dart';
 import 'package:jarz_courier/src/core/offline/queued_action.dart';
 import 'package:jarz_courier/src/core/sync/action_transport.dart';
@@ -195,6 +196,128 @@ void main() {
       expect(snapshot.failed, 1);
       expect(snapshot.hasWork, isTrue);
       expect(snapshot.needsAttention, isTrue);
+      service.dispose();
+    });
+  });
+
+  group('actionable refusals', () {
+    const wrongCode = ApiFailure(
+      'Wrong code',
+      statusCode: 417,
+      excType: 'DeliveryCodeWrong',
+      serverMessage: 'Wrong code. 3 attempts left.',
+    );
+
+    late OfflineQueue queue;
+    setUp(() => queue = OfflineQueue.memoryOnly());
+
+    test('trySendNowDetailed reports the refusal and leaves the row pending',
+        () async {
+      await queue.enqueue(queuedAction(id: 'a1'));
+      final service = OfflineSyncService(
+        queue: queue,
+        transport: _ScriptedTransport(<Object?>[wrongCode]),
+      );
+
+      final attempt = await service.trySendNowDetailed(queuedAction(id: 'a1'));
+
+      expect(attempt.landed, isFalse);
+      expect(attempt.failure!.excType, 'DeliveryCodeWrong');
+      // Not parked: the dispatcher decides whether to discard it.
+      expect((await queue.byId('a1'))!.status, QueuedActionStatus.pending);
+      service.dispose();
+    });
+
+    test('trySendNowDetailed still parks a refusal it does not know', () async {
+      await queue.enqueue(queuedAction(id: 'a1'));
+      final service = OfflineSyncService(
+        queue: queue,
+        transport: _ScriptedTransport(<Object?>[
+          const ApiFailure('nope', statusCode: 417),
+        ]),
+      );
+
+      final attempt = await service.trySendNowDetailed(queuedAction(id: 'a1'));
+
+      expect(attempt.landed, isFalse);
+      expect((await queue.byId('a1'))!.status, QueuedActionStatus.error);
+      service.dispose();
+    });
+
+    test('a late replay of an actionable refusal still parks as error',
+        () async {
+      await queue.enqueue(queuedAction(id: 'a1'));
+      final service = OfflineSyncService(
+        queue: queue,
+        transport: _ScriptedTransport(<Object?>[wrongCode]),
+      );
+
+      await service.sync();
+
+      expect((await queue.byId('a1'))!.status, QueuedActionStatus.error);
+      service.dispose();
+    });
+
+    test('dispatcher hands a refusal back and does not keep the action',
+        () async {
+      final service = OfflineSyncService(
+        queue: queue,
+        transport: _ScriptedTransport(<Object?>[wrongCode]),
+      );
+      final dispatcher = ActionDispatcher(queue: queue, sync: service);
+
+      final result = await dispatcher.dispatch(
+        kind: ActionKind.markDelivered,
+        endpoint: '/api/method/jarz_courier.api.run.mark_delivered',
+        payload: <String, dynamic>{
+          'invoice_id': 'SI-1',
+          'delivery_code': '0000',
+        },
+      );
+
+      expect(result.outcome, DispatchOutcome.refused);
+      expect(result.refused, isTrue);
+      expect(result.sent, isFalse);
+      expect(result.failure!.serverMessage, 'Wrong code. 3 attempts left.');
+      expect(await queue.pendingCount(), 0);
+      expect(await queue.failedCount(), 0);
+      service.dispose();
+    });
+
+    test('dispatcher still queues a transient failure', () async {
+      final service = OfflineSyncService(
+        queue: queue,
+        transport: _ScriptedTransport(<Object?>[
+          const ApiFailure('502', statusCode: 502),
+        ]),
+      );
+      final dispatcher = ActionDispatcher(queue: queue, sync: service);
+
+      final result = await dispatcher.dispatch(
+        kind: ActionKind.markArrived,
+        endpoint: '/api/method/jarz_courier.api.run.mark_arrived',
+        payload: <String, dynamic>{'invoice_id': 'SI-1'},
+      );
+
+      expect(result.outcome, DispatchOutcome.queued);
+      expect(await queue.pendingCount(), 1);
+      service.dispose();
+    });
+
+    test('dispatcher reports sent on success', () async {
+      final service = OfflineSyncService(
+        queue: queue,
+        transport: _ScriptedTransport(<Object?>[null]),
+      );
+      final dispatcher = ActionDispatcher(queue: queue, sync: service);
+
+      final result = await dispatcher.dispatch(
+        kind: ActionKind.markArrived,
+        endpoint: '/api/method/jarz_courier.api.run.mark_arrived',
+        payload: <String, dynamic>{'invoice_id': 'SI-1'},
+      );
+
+      expect(result.sent, isTrue);
       service.dispose();
     });
   });

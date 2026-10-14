@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 
 /// Thrown when the backend answered but said no.
@@ -7,11 +9,53 @@ import 'package:dio/dio.dart';
 /// be shown verbatim in an Arabic-first UI — so [reason] is for the log and the
 /// UI renders its own localised message.
 class ApiFailure implements Exception {
-  const ApiFailure(this.reason, {this.statusCode, this.endpoint});
+  const ApiFailure(
+    this.reason, {
+    this.statusCode,
+    this.endpoint,
+    this.excType,
+    this.serverMessage,
+  });
 
   final String reason;
   final int? statusCode;
   final String? endpoint;
+
+  /// Frappe's `exc_type` — the class name of the exception the server raised
+  /// (`DeliveryCodeWrong`, `CourierTooFar`, …). Structured refusals are
+  /// `ValidationError` subclasses and the class name *is* the error code, so the
+  /// UI branches on this and never on the English message.
+  final String? excType;
+
+  /// The human message the server attached (`_server_messages`), HTML stripped.
+  /// For display only where the server's own wording is the point (a wrong code
+  /// says how many attempts remain) — never a branching key.
+  final String? serverMessage;
+
+  /// The server refused this on purpose and the courier can act on it, so the
+  /// dispatcher hands it straight back to the screen instead of parking it.
+  bool get isActionableRefusal =>
+      excType != null && actionableExcTypes.contains(excType);
+
+  static const String codeRequired = 'DeliveryCodeRequired';
+  static const String codeWrong = 'DeliveryCodeWrong';
+  static const String codeLocked = 'DeliveryCodeLocked';
+  static const String trackingStale = 'CourierTrackingStale';
+  static const String tooFar = 'CourierTooFar';
+  static const String locationMismatch = 'CourierLocationMismatch';
+  static const String mockLocation = 'CourierMockLocation';
+
+  /// Refusals that a screen can turn into a specific instruction. Anything else
+  /// keeps the old behaviour (a 4xx parks as an error in the queue).
+  static const Set<String> actionableExcTypes = <String>{
+    codeRequired,
+    codeWrong,
+    codeLocked,
+    trackingStale,
+    tooFar,
+    locationMismatch,
+    mockLocation,
+  };
 
   /// A 4xx is the caller's fault and will never succeed on replay; a 5xx or a
   /// dropped connection will. The offline queue branches on exactly this.
@@ -73,10 +117,13 @@ abstract final class FrappeEnvelope {
 
     final map = Map<String, dynamic>.from(payload);
     if (map.containsKey('success') && map['success'] != true) {
+      final excType = map['exc_type']?.toString();
       throw ApiFailure(
         (map['error'] ?? 'Request rejected').toString(),
         statusCode: response.statusCode,
         endpoint: endpoint ?? response.requestOptions.path,
+        excType: (excType == null || excType.isEmpty) ? null : excType,
+        serverMessage: map['error']?.toString(),
       );
     }
     return map;
@@ -98,6 +145,33 @@ abstract final class FrappeEnvelope {
         .toList(growable: false);
   }
 
+  /// Pulls the first human message out of Frappe's `_server_messages`: a JSON
+  /// string holding a list of JSON strings, each an object with a `message`.
+  /// Returns null on any other shape so the caller falls back to something else.
+  static String? parseServerMessage(Object? raw) {
+    if (raw == null) return null;
+    try {
+      var decoded = raw is String ? jsonDecode(raw) : raw;
+      if (decoded is List) {
+        if (decoded.isEmpty) return null;
+        decoded = decoded.first;
+      }
+      if (decoded is String) {
+        try {
+          decoded = jsonDecode(decoded);
+        } on FormatException {
+          // Already plain text.
+        }
+      }
+      final text = decoded is Map ? decoded['message'] : decoded;
+      if (text == null) return null;
+      final clean = text.toString().replaceAll(RegExp(r'<[^>]*>'), '').trim();
+      return clean.isEmpty ? null : clean;
+    } on FormatException {
+      return null;
+    }
+  }
+
   /// Turns a transport-level Dio error into an [ApiFailure] carrying the right
   /// permanence verdict, so the retry decision is made once.
   static ApiFailure fromDioException(DioException error) {
@@ -106,10 +180,16 @@ abstract final class FrappeEnvelope {
     // Try to surface the backend's own message when it sent one.
     final body = error.response?.data;
     String reason = error.message ?? error.type.name;
+    String? excType;
+    String? serverMessage;
     if (body is Map) {
       final inner = body['message'];
+      final type = body['exc_type'] ?? (inner is Map ? inner['exc_type'] : null);
+      if (type != null && type.toString().isNotEmpty) excType = type.toString();
+      serverMessage = parseServerMessage(body['_server_messages']);
       if (inner is Map && inner['error'] != null) {
         reason = inner['error'].toString();
+        serverMessage ??= reason;
       } else if (body['exception'] != null) {
         reason = body['exception'].toString();
       } else if (body['_server_messages'] != null) {
@@ -121,6 +201,8 @@ abstract final class FrappeEnvelope {
       reason,
       statusCode: status,
       endpoint: error.requestOptions.path,
+      excType: excType,
+      serverMessage: serverMessage,
     );
   }
 }

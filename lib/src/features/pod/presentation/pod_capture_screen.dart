@@ -7,15 +7,18 @@ import 'package:signature/signature.dart';
 import '../../../core/constants/app_routes.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/localization/locale_notifier.dart';
+import '../../../core/network/frappe_envelope.dart';
 import '../../../core/offline/action_dispatcher.dart';
 import '../../../core/ui/big_action_button.dart';
 import '../../../core/ui/courier_theme.dart';
 import '../../../core/ui/status_views.dart';
+import '../../run/presentation/action_refusal.dart';
 import '../../run/state/run_notifier.dart';
 import '../../tracking/data/foreground_location.dart';
 import '../../tracking/data/models/location_ping.dart';
 import '../data/pod_capture_service.dart';
 import '../data/pod_repository.dart';
+import 'widgets/delivery_code_sheet.dart';
 import 'widgets/proof_image.dart';
 
 /// C5 — proof of delivery.
@@ -61,6 +64,10 @@ class _PodCaptureScreenState extends ConsumerState<PodCaptureScreen> {
   DeliveryFix? _fix;
   bool _capturingFix = true;
   bool _submitting = false;
+
+  /// The proof upload, kept so a refused delivery that is retried does not
+  /// upload the photo a second time.
+  DispatchResult? _podResult;
 
   @override
   void initState() {
@@ -303,46 +310,81 @@ class _PodCaptureScreenState extends ConsumerState<PodCaptureScreen> {
       return;
     }
 
-    setState(() => _submitting = true);
-    final capturedAt = DateTime.now();
-
-    // Precedence: a photo is the strongest evidence, then a signature, then an
-    // OTP. Only one Delivery Proof row is created per tap, keyed on the shared
-    // request_id, which is `unique` server-side.
-    CapturedFile? file = _photo;
-    var proofType = ProofType.photo;
-
-    if (file == null && hasSignature) {
-      final png = await _signature.toPngBytes();
-      if (png != null) {
-        file = await capture.storeSignature(png);
-      }
-      proofType = ProofType.signature;
-    } else if (file == null) {
-      proofType = ProofType.otp;
+    // The customer's delivery code comes first, before anything is uploaded: a
+    // courier who dismisses the sheet has done nothing and can simply tap again.
+    // Only asked for when the server said the stop needs it; an older server that
+    // says nothing is handled by the DeliveryCodeRequired branch below.
+    String? deliveryCode;
+    if (ref.read(stopProvider(widget.invoiceId))?.deliveryCodeRequired == true) {
+      deliveryCode = await showDeliveryCodeSheet(context);
+      if (deliveryCode == null || !mounted) return;
     }
 
-    final podResult = await ref.read(podRepositoryProvider).uploadProof(
-          invoiceId: widget.invoiceId,
-          requestId: _requestId,
-          proofType: proofType,
-          capturedAt: capturedAt,
-          file: file,
-          recipientName: _recipientController.text.trim(),
-          otp: otp,
-          fix: _fix,
-          label: ref.read(stopProvider(widget.invoiceId))?.label,
-        );
+    setState(() => _submitting = true);
 
-    // The delivery transition reuses the same request_id, so the pair is
-    // idempotent as a unit.
-    final deliveryResult = await ref.read(runProvider.notifier).markDelivered(
-          invoiceId: widget.invoiceId,
-          requestId: _requestId,
-          fix: _fix,
-          collectedAmount: double.tryParse(_collectedController.text.trim()),
-          recipientName: _recipientController.text.trim(),
+    // Uploaded **once**. A refused delivery (wrong code, too far, stale tracking)
+    // is retried below, and the proof must not go up again with it: the retry
+    // shares this request_id, and a second upload is a second Delivery Proof row.
+    final podResult = _podResult ??= await _uploadProof(capture, hasSignature, otp);
+    if (!mounted) return;
+
+    var firstAttempt = true;
+    DispatchResult? deliveryResult;
+    while (true) {
+      deliveryResult = await runWithGateHandling(context, () async {
+        // A retry follows a refusal, and the refusal may be about where the phone
+        // was a minute ago: take the fix again rather than resending the old one.
+        if (!firstAttempt) {
+          final fresh =
+              await ref.read(foregroundLocationServiceProvider).capture();
+          if (fresh != null) _fix = fresh;
+        }
+        firstAttempt = false;
+        return ref.read(runProvider.notifier).markDelivered(
+              invoiceId: widget.invoiceId,
+              requestId: _requestId,
+              fix: _fix,
+              collectedAmount:
+                  double.tryParse(_collectedController.text.trim()),
+              recipientName: _recipientController.text.trim(),
+              deliveryCode: deliveryCode,
+            );
+      });
+      if (!mounted) return;
+
+      final failure = deliveryResult?.failure;
+      if (deliveryResult == null || !deliveryResult.refused || failure == null) {
+        break;
+      }
+
+      if (failure.excType == ApiFailure.codeLocked) {
+        await showDeliveryCodeLockedDialog(context);
+        if (!mounted) return;
+        setState(() => _submitting = false);
+        context.go(AppRoutes.runSheet);
+        return;
+      }
+
+      if (failure.excType == ApiFailure.codeWrong ||
+          failure.excType == ApiFailure.codeRequired) {
+        deliveryCode = await showDeliveryCodeSheet(
+          context,
+          error: failure.excType == ApiFailure.codeWrong
+              ? (failure.serverMessage ?? strings.deliveryCodeWrongFallback)
+              : null,
         );
+        if (deliveryCode == null || !mounted) {
+          if (mounted) setState(() => _submitting = false);
+          return;
+        }
+        continue;
+      }
+
+      // A location refusal the courier closed, or a refusal this screen has no
+      // special handling for. Nothing was delivered: stay here, proof kept.
+      setState(() => _submitting = false);
+      return;
+    }
 
     if (!mounted) return;
     setState(() => _submitting = false);
@@ -362,6 +404,42 @@ class _PodCaptureScreenState extends ConsumerState<PodCaptureScreen> {
     // may already have torn down is how you get an intermittent crash on the one
     // screen that must never fail.
     context.go(AppRoutes.runSheet);
+  }
+
+  Future<DispatchResult> _uploadProof(
+    PodCaptureService capture,
+    bool hasSignature,
+    String otp,
+  ) async {
+    final capturedAt = DateTime.now();
+
+    // Precedence: a photo is the strongest evidence, then a signature, then an
+    // OTP. Only one Delivery Proof row is created per tap, keyed on the shared
+    // request_id, which is `unique` server-side.
+    CapturedFile? file = _photo;
+    var proofType = ProofType.photo;
+
+    if (file == null && hasSignature) {
+      final png = await _signature.toPngBytes();
+      if (png != null) {
+        file = await capture.storeSignature(png);
+      }
+      proofType = ProofType.signature;
+    } else if (file == null) {
+      proofType = ProofType.otp;
+    }
+
+    return ref.read(podRepositoryProvider).uploadProof(
+          invoiceId: widget.invoiceId,
+          requestId: _requestId,
+          proofType: proofType,
+          capturedAt: capturedAt,
+          file: file,
+          recipientName: _recipientController.text.trim(),
+          otp: otp,
+          fix: _fix,
+          label: ref.read(stopProvider(widget.invoiceId))?.label,
+        );
   }
 }
 

@@ -13,6 +13,7 @@ import '../../../core/ui/status_views.dart';
 import '../data/contact_launcher.dart';
 import '../data/models/run_stop.dart';
 import '../state/run_notifier.dart';
+import 'action_refusal.dart';
 import 'widgets/failure_reason_sheet.dart';
 import 'widgets/stop_map.dart';
 
@@ -205,11 +206,13 @@ class _StopDetailScreenState extends ConsumerState<StopDetailScreen> {
       confirmLabel: strings.stopArrived,
       icon: Icons.location_on,
     );
-    if (!confirmed) return;
+    if (!confirmed || !mounted) return;
 
     setState(() => _busy = true);
-    final result =
-        await ref.read(runProvider.notifier).markArrived(stop.invoiceId);
+    final result = await runWithGateHandling(
+      context,
+      () => ref.read(runProvider.notifier).markArrived(stop.invoiceId),
+    );
     if (!mounted) return;
     setState(() => _busy = false);
     _reportOutcome(result);
@@ -229,13 +232,19 @@ class _StopDetailScreenState extends ConsumerState<StopDetailScreen> {
     if (!confirmed || !mounted) return;
 
     setState(() => _busy = true);
-    final result = await ref.read(runProvider.notifier).markFailed(
-          invoiceId: stop.invoiceId,
-          failureReason: selection.reasonName,
-          notes: selection.notes,
-        );
+    final result = await runWithGateHandling(
+      context,
+      () => ref.read(runProvider.notifier).markFailed(
+            invoiceId: stop.invoiceId,
+            failureReason: selection.reasonName,
+            notes: selection.notes,
+          ),
+    );
     if (!mounted) return;
     setState(() => _busy = false);
+    // Still refused: the courier closed the explanation. The failure was not
+    // recorded, so stay on the stop rather than walking away from it.
+    if (result != null && result.refused) return;
     _reportOutcome(result);
     if (mounted) context.pop();
   }
@@ -243,7 +252,7 @@ class _StopDetailScreenState extends ConsumerState<StopDetailScreen> {
   /// Tells the courier whether it went to the server or into the queue. Both are
   /// success; conflating them is how offline-first turns into "did that save?".
   void _reportOutcome(DispatchResult? result) {
-    if (result == null || !mounted) return;
+    if (result == null || result.refused || !mounted) return;
     final strings = context.s;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(

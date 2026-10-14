@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
+import '../network/frappe_envelope.dart';
 import '../sync/offline_sync_service.dart';
 import 'offline_queue.dart';
 import 'queued_action.dart';
@@ -11,19 +12,29 @@ import 'queued_action.dart';
 /// `queued` is not a failure. It is the normal outcome under a bridge, and the UI
 /// says so ("saved — will send when there is signal") rather than showing an
 /// error the courier can do nothing about.
-enum DispatchOutcome { sent, queued }
+///
+/// `refused` is the other case: the server was reached and said no for a reason
+/// the courier can act on (a wrong delivery code, "you are too far from the
+/// customer"). The action is **not** kept — queueing it would replay a refusal
+/// forever — so the screen shows [DispatchResult.failure] and the courier taps
+/// again with a fix or a corrected code.
+enum DispatchOutcome { sent, queued, refused }
 
 class DispatchResult {
-  const DispatchResult(this.outcome, this.action, {this.reason});
+  const DispatchResult(this.outcome, this.action, {this.reason, this.failure});
 
   final DispatchOutcome outcome;
   final QueuedAction action;
+
+  /// The server's structured refusal, set only when [outcome] is `refused`.
+  final ApiFailure? failure;
 
   /// English server/transport reason, for the log and the health screen. Never
   /// rendered to the courier.
   final String? reason;
 
   bool get sent => outcome == DispatchOutcome.sent;
+  bool get refused => outcome == DispatchOutcome.refused;
 }
 
 /// The single door every write goes through.
@@ -77,9 +88,20 @@ class ActionDispatcher {
 
     await _queue.enqueue(action);
 
-    final landed = await _sync.trySendNow(action);
-    if (landed) {
+    final attempt = await _sync.trySendNowDetailed(action);
+    if (attempt.landed) {
       return DispatchResult(DispatchOutcome.sent, action);
+    }
+
+    final failure = attempt.failure;
+    if (failure != null && failure.isActionableRefusal) {
+      await _queue.discard(id);
+      return DispatchResult(
+        DispatchOutcome.refused,
+        action,
+        reason: failure.reason,
+        failure: failure,
+      );
     }
 
     final stored = await _queue.byId(id);

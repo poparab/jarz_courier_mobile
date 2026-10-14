@@ -292,6 +292,79 @@ class EnglishStrings extends AppStrings {
   @override
   String get podCameraUnavailable => 'Camera is not available';
 
+  // ── Delivery code + location gate ──────────────────────────────────────
+  @override
+  String get deliveryCodeTitle => 'Delivery code from the customer';
+
+  @override
+  String get deliveryCodeBody => 'Ask the customer for the 4-digit code they received and type it here.';
+
+  @override
+  String get deliveryCodeLabel => '4-digit code';
+
+  @override
+  String get deliveryCodeConfirm => 'Confirm delivery';
+
+  @override
+  String get deliveryCodeIncomplete => 'Enter all 4 digits';
+
+  @override
+  String get deliveryCodeWrongFallback => 'That code is not right. Check it with the customer and try again.';
+
+  @override
+  String get deliveryCodeLockedTitle => 'Too many wrong codes';
+
+  @override
+  String get deliveryCodeLockedBody => 'Too many wrong codes, call the branch; staff will close this order.';
+
+  @override
+  String get gateStaleTitle => 'Your location is not updating';
+
+  @override
+  String get gateStaleBody => 'The server has no recent location from your phone, so it cannot confirm you are at the customer.';
+
+  @override
+  String get gateStaleIphoneHint => 'Open OwnTracks and make sure it is running, then send your location.';
+
+  @override
+  String get gateRefreshAndRetry => 'Refresh my location and try again';
+
+  @override
+  String get gateSendLocationNow => 'Send my location now';
+
+  @override
+  String get gateOpenOwnTracks => 'Open OwnTracks';
+
+  @override
+  String get gateTooFarTitle => 'You are too far from the customer';
+
+  @override
+  String get gateTooFarBody => 'Move closer to the customer and try again.';
+
+  @override
+  String get gateMismatchTitle => 'Your location does not match';
+
+  @override
+  String get gateMismatchBody => 'The location from your phone and your tracked location disagree. Refresh your location and try again.';
+
+  @override
+  String get gateMockTitle => 'Fake location detected';
+
+  @override
+  String get gateMockBody => 'Turn off any mock-location app on this phone, then try again.';
+
+  @override
+  String get gateLocationUnavailable => 'Could not get your location. Make sure location is on, then try again.';
+
+  @override
+  String get gateLocationSent => 'Location sent';
+
+  @override
+  String get gateLocationNotUploaded => 'Got your location but could not send it. Check your signal.';
+
+  @override
+  String get gateRunBanner => 'Location not updating — the delivery buttons will be refused';
+
   // ── Cash ───────────────────────────────────────────────────────────────
   @override
   String get cashTitle => 'Cash';

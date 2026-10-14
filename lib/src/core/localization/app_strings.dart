@@ -194,6 +194,32 @@ abstract class AppStrings {
   String podPhotoSize(int kilobytes);
   String get podCameraUnavailable;
 
+  // ── Delivery code + location gate ──────────────────────────────────────
+  String get deliveryCodeTitle;
+  String get deliveryCodeBody;
+  String get deliveryCodeLabel;
+  String get deliveryCodeConfirm;
+  String get deliveryCodeIncomplete;
+  String get deliveryCodeWrongFallback;
+  String get deliveryCodeLockedTitle;
+  String get deliveryCodeLockedBody;
+  String get gateStaleTitle;
+  String get gateStaleBody;
+  String get gateStaleIphoneHint;
+  String get gateRefreshAndRetry;
+  String get gateSendLocationNow;
+  String get gateOpenOwnTracks;
+  String get gateTooFarTitle;
+  String get gateTooFarBody;
+  String get gateMismatchTitle;
+  String get gateMismatchBody;
+  String get gateMockTitle;
+  String get gateMockBody;
+  String get gateLocationUnavailable;
+  String get gateLocationSent;
+  String get gateLocationNotUploaded;
+  String get gateRunBanner;
+
   // ── Cash ───────────────────────────────────────────────────────────────
   String get cashTitle;
   String get cashCollectedToday;

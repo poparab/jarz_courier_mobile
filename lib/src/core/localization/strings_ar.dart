@@ -296,6 +296,79 @@ class ArabicStrings extends AppStrings {
   @override
   String get podCameraUnavailable => 'الكاميرا مش شغالة';
 
+  // ── Delivery code + location gate ──────────────────────────────────────
+  @override
+  String get deliveryCodeTitle => 'كود التسليم بتاع العميل';
+
+  @override
+  String get deliveryCodeBody => 'اطلب من العميل الكود المكوّن من 4 أرقام اللي وصله واكتبه هنا.';
+
+  @override
+  String get deliveryCodeLabel => 'الكود (4 أرقام)';
+
+  @override
+  String get deliveryCodeConfirm => 'تأكيد التسليم';
+
+  @override
+  String get deliveryCodeIncomplete => 'اكتب الـ 4 أرقام كلها';
+
+  @override
+  String get deliveryCodeWrongFallback => 'الكود غلط. راجعه مع العميل وجرّب تاني.';
+
+  @override
+  String get deliveryCodeLockedTitle => 'محاولات غلط كتير';
+
+  @override
+  String get deliveryCodeLockedBody => 'محاولات الكود الغلط كتير، كلّم الفرع؛ الموظفين هيقفلوا الأوردر ده.';
+
+  @override
+  String get gateStaleTitle => 'موقعك مش بيتحدّث';
+
+  @override
+  String get gateStaleBody => 'السيرفر مش لاقي موقع حديث من تليفونك، فمش قادر يتأكد إنك عند العميل.';
+
+  @override
+  String get gateStaleIphoneHint => 'افتح OwnTracks وتأكد إنه شغال، وبعدين ابعت موقعك.';
+
+  @override
+  String get gateRefreshAndRetry => 'حدّث موقعي وجرّب تاني';
+
+  @override
+  String get gateSendLocationNow => 'ابعت موقعي دلوقتي';
+
+  @override
+  String get gateOpenOwnTracks => 'افتح OwnTracks';
+
+  @override
+  String get gateTooFarTitle => 'إنت بعيد عن العميل';
+
+  @override
+  String get gateTooFarBody => 'قرّب من مكان العميل وجرّب تاني.';
+
+  @override
+  String get gateMismatchTitle => 'موقعك مش متطابق';
+
+  @override
+  String get gateMismatchBody => 'موقع تليفونك مختلف عن موقعك المتتبَّع. حدّث موقعك وجرّب تاني.';
+
+  @override
+  String get gateMockTitle => 'اتكشف موقع وهمي';
+
+  @override
+  String get gateMockBody => 'اقفل أي تطبيق بيزوّر الموقع على التليفون ده، وبعدين جرّب تاني.';
+
+  @override
+  String get gateLocationUnavailable => 'مقدرناش نجيب موقعك. اتأكد إن الموقع شغال وجرّب تاني.';
+
+  @override
+  String get gateLocationSent => 'الموقع اتبعت';
+
+  @override
+  String get gateLocationNotUploaded => 'جبنا موقعك بس معرفناش نبعته. شوف الإشارة.';
+
+  @override
+  String get gateRunBanner => 'الموقع مش بيتحدّث — أزرار التسليم هتترفض';
+
   // ── Cash ───────────────────────────────────────────────────────────────
   @override
   String get cashTitle => 'الكاش';

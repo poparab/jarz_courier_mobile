@@ -6,6 +6,7 @@ import '../../auth/state/auth_notifier.dart';
 import '../../tracking/data/foreground_location.dart';
 import '../../tracking/data/models/location_ping.dart';
 import '../../tracking/data/tracking_diagnostics.dart';
+import '../data/models/action_gate.dart';
 import '../data/models/run_stop.dart';
 import '../data/run_repository.dart';
 
@@ -60,7 +61,9 @@ class RunNotifier extends AsyncNotifier<List<RunStop>> {
       label: stop.label,
     );
 
-    _patch(stop.withLocalArrival(DateTime.now()));
+    // A refused arrival did not happen: leave the card as it was so the courier
+    // sees the explanation and the same button, not a stop that looks arrived.
+    if (!result.refused) _patch(stop.withLocalArrival(DateTime.now()));
     return result;
   }
 
@@ -131,6 +134,7 @@ class RunNotifier extends AsyncNotifier<List<RunStop>> {
       label: stop.label,
     );
 
+    if (result.refused) return result;
     await TrackingDiagnostics.writeLegOpen(false);
     _patch(stop.withLocalFailure(failureReason));
     return result;
@@ -143,6 +147,7 @@ class RunNotifier extends AsyncNotifier<List<RunStop>> {
     DeliveryFix? fix,
     double? collectedAmount,
     String? recipientName,
+    String? deliveryCode,
   }) async {
     final stop = stopById(invoiceId);
     if (stop == null) return null;
@@ -153,8 +158,13 @@ class RunNotifier extends AsyncNotifier<List<RunStop>> {
       fix: fix,
       collectedAmount: collectedAmount,
       recipientName: recipientName,
+      deliveryCode: deliveryCode,
       label: stop.label,
     );
+
+    // Refused (wrong code, too far, stale tracking): nothing was delivered, so
+    // neither the leg nor the card may claim it was.
+    if (result.refused) return result;
 
     // The server closed this leg as part of the delivery; mirror it here so the
     // fast keep-alive cadence stops with the customer's map.
@@ -163,6 +173,15 @@ class RunNotifier extends AsyncNotifier<List<RunStop>> {
     return result;
   }
 }
+
+/// The server's location-gate settings, as of the last run fetch.
+///
+/// Derived rather than stored: it recomputes whenever [runProvider] does, and the
+/// repository is the one place that parsed the payload.
+final actionGateProvider = Provider<ActionGate>((ref) {
+  ref.watch(runProvider);
+  return ref.watch(runRepositoryProvider).lastGate;
+});
 
 final runProvider =
     AsyncNotifierProvider<RunNotifier, List<RunStop>>(RunNotifier.new);

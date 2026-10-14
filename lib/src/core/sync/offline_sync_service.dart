@@ -34,6 +34,18 @@ class QueueSnapshot {
   bool get needsAttention => failed > 0 || isEphemeral;
 }
 
+/// What one immediate send did: [landed], or the [failure] the server gave.
+///
+/// [failure] is non-null only when the server answered with an [ApiFailure];
+/// a dropped connection has no verdict to report.
+@immutable
+class SendAttempt {
+  const SendAttempt({required this.landed, this.failure});
+
+  final bool landed;
+  final ApiFailure? failure;
+}
+
 /// The replay sweeper.
 ///
 /// The retry policy is the whole reason this class exists, so it is stated
@@ -125,21 +137,44 @@ class OfflineSyncService {
     return landed;
   }
 
+  /// Like [trySendNow] but reports the server's verdict.
+  ///
+  /// When the server refuses with an *actionable* reason (a wrong delivery code,
+  /// a location-gate refusal) the action is left untouched in the queue: the
+  /// caller shows the courier what to fix and then discards it, because the
+  /// courier is looking at the screen right now and a parked "error" row in the
+  /// pending list is the wrong place to learn "you are too far from the customer".
+  Future<SendAttempt> trySendNowDetailed(QueuedAction action) async {
+    final attempt = await _attempt(action, parkActionable: false);
+    await _emit();
+    return attempt;
+  }
+
   Future<bool> _replay(QueuedAction action) async {
+    return (await _attempt(action, parkActionable: true)).landed;
+  }
+
+  Future<SendAttempt> _attempt(
+    QueuedAction action, {
+    required bool parkActionable,
+  }) async {
     try {
       await _transport.send(action);
       await _queue.markProcessed(action.id);
       if (kDebugMode) {
         debugPrint('SYNC: ${action.kind.wireName} ${action.id} landed');
       }
-      return true;
+      return const SendAttempt(landed: true);
     } on ApiFailure catch (failure) {
+      if (!parkActionable && failure.isActionableRefusal) {
+        return SendAttempt(landed: false, failure: failure);
+      }
       if (failure.isPermanent) {
         await _queue.markAsError(action.id, failure.reason);
       } else {
         await _queue.markAttemptFailed(action.id, failure.reason);
       }
-      return false;
+      return SendAttempt(landed: false, failure: failure);
     } catch (error, stackTrace) {
       // Unknown shape. Treat it as transient — an unrecognised error is not
       // evidence that a retry is pointless, and the attempt cap bounds the cost.
@@ -150,7 +185,7 @@ class OfflineSyncService {
         stackTrace: stackTrace,
       );
       await _queue.markAttemptFailed(action.id, error.toString());
-      return false;
+      return const SendAttempt(landed: false);
     }
   }
 

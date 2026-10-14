@@ -161,4 +161,100 @@ void main() {
       expect(failure.reason, contains('boom'));
     });
   });
+
+  group('structured refusals (exc_type)', () {
+    DioException dio(Object? data, {int status = 417}) => DioException(
+          requestOptions: RequestOptions(path: '/p'),
+          response: Response<dynamic>(
+            statusCode: status,
+            requestOptions: RequestOptions(path: '/p'),
+            data: data,
+          ),
+        );
+
+    test('reads exc_type and the server message from a Frappe error body', () {
+      final failure = FrappeEnvelope.fromDioException(
+        dio(<String, dynamic>{
+          'exc_type': 'DeliveryCodeWrong',
+          '_server_messages':
+              r'["{\"message\": \"Wrong code. <b>3</b> attempts left.\"}"]',
+        }),
+      );
+      expect(failure.excType, 'DeliveryCodeWrong');
+      expect(failure.serverMessage, 'Wrong code. 3 attempts left.');
+      expect(failure.isActionableRefusal, isTrue);
+    });
+
+    test('reads exc_type from inside the message envelope', () {
+      final failure = FrappeEnvelope.fromDioException(
+        dio(<String, dynamic>{
+          'message': <String, dynamic>{
+            'success': false,
+            'error': 'Too far',
+            'exc_type': 'CourierTooFar',
+          },
+        }),
+      );
+      expect(failure.excType, 'CourierTooFar');
+      expect(failure.reason, 'Too far');
+      expect(failure.serverMessage, 'Too far');
+    });
+
+    test('a success:false envelope carries exc_type', () {
+      expect(
+        () => FrappeEnvelope.requireSuccess(
+          response(<String, dynamic>{
+            'message': <String, dynamic>{
+              'success': false,
+              'error': 'Stale',
+              'exc_type': 'CourierTrackingStale',
+            },
+          }),
+        ),
+        throwsA(
+          isA<ApiFailure>()
+              .having((e) => e.excType, 'excType', 'CourierTrackingStale')
+              .having((e) => e.isActionableRefusal, 'actionable', isTrue),
+        ),
+      );
+    });
+
+    test('an error with no exc_type is not an actionable refusal', () {
+      final failure = FrappeEnvelope.fromDioException(
+        dio(<String, dynamic>{'exception': 'frappe.ValidationError: nope'}),
+      );
+      expect(failure.excType, isNull);
+      expect(failure.isActionableRefusal, isFalse);
+      expect(failure.isPermanent, isTrue);
+    });
+
+    test('an unknown exc_type is not actionable', () {
+      const failure = ApiFailure('x', statusCode: 417, excType: 'SomethingElse');
+      expect(failure.isActionableRefusal, isFalse);
+    });
+
+    test('every gate and code type is actionable', () {
+      for (final type in <String>[
+        'DeliveryCodeRequired',
+        'DeliveryCodeWrong',
+        'DeliveryCodeLocked',
+        'CourierTrackingStale',
+        'CourierTooFar',
+        'CourierLocationMismatch',
+        'CourierMockLocation',
+      ]) {
+        expect(
+          ApiFailure('x', statusCode: 417, excType: type).isActionableRefusal,
+          isTrue,
+          reason: type,
+        );
+      }
+    });
+
+    test('parseServerMessage tolerates junk', () {
+      expect(FrappeEnvelope.parseServerMessage(null), isNull);
+      expect(FrappeEnvelope.parseServerMessage('not json ['), isNull);
+      expect(FrappeEnvelope.parseServerMessage('[]'), isNull);
+    });
+  });
 }

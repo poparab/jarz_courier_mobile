@@ -9,6 +9,7 @@ import '../../../core/network/frappe_envelope.dart';
 import '../../../core/ui/courier_theme.dart';
 import '../../../core/ui/status_views.dart';
 import '../state/run_notifier.dart';
+import 'widgets/location_gate_banner.dart';
 import 'widgets/stop_card.dart';
 
 /// C3 — today's stops.
@@ -50,6 +51,7 @@ class RunSheetScreen extends ConsumerWidget {
       body: Column(
         children: <Widget>[
           const SyncStatusBar(),
+          const LocationGateBanner(),
           _ProgressHeader(
             done: progress.done,
             total: progress.total,

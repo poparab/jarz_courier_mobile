@@ -51,6 +51,7 @@ class RunStop {
     this.legEndedAt,
     this.attemptNo = 0,
     this.failureReason,
+    this.deliveryCodeRequired,
   });
 
   /// Sales Invoice `name`. The id every API call is keyed on.
@@ -107,6 +108,14 @@ class RunStop {
   /// (COURIER_CONTRACTS.md §5 invariant 4).
   final String? failureReason;
 
+  /// The customer's 4-digit code must be entered to mark this delivered.
+  ///
+  /// **Tri-state on purpose.** `null` means the server did not say — an older
+  /// `jarz_courier` that predates the delivery code. The UI shows no field in
+  /// that case and relies on the server answering `DeliveryCodeRequired` if it
+  /// turns out to be needed, so an old server can never lock a courier out.
+  final bool? deliveryCodeRequired;
+
   bool get hasPin => latitude != null && longitude != null;
   bool get hasArrived => arrivedAt != null;
   bool get isDelivered => deliveredAt != null;
@@ -158,6 +167,11 @@ class RunStop {
       legEndedAt: _date(json['leg_ended_at']),
       attemptNo: _int(json['attempt_no'] ?? json['custom_delivery_attempt_no']),
       failureReason: json['failure_reason']?.toString(),
+      deliveryCodeRequired: switch (json['delivery_code_required']) {
+        true || 1 => true,
+        false || 0 => false,
+        _ => null,
+      },
     );
   }
 
@@ -182,6 +196,8 @@ class RunStop {
         if (legEndedAt != null) 'leg_ended_at': legEndedAt!.toIso8601String(),
         'attempt_no': attemptNo,
         if (failureReason != null) 'failure_reason': failureReason,
+        if (deliveryCodeRequired != null)
+          'delivery_code_required': deliveryCodeRequired,
       };
 
   /// Local echo of a transition, so the card updates the instant the courier taps
@@ -230,6 +246,7 @@ class RunStop {
       legEndedAt: legEndedAt ?? this.legEndedAt,
       attemptNo: attemptNo ?? this.attemptNo,
       failureReason: failureReason ?? this.failureReason,
+      deliveryCodeRequired: deliveryCodeRequired,
     );
   }
 
