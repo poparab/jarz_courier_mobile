@@ -5,6 +5,7 @@ import '../../../core/localization/app_strings.dart';
 import '../../../core/localization/locale_notifier.dart';
 import '../../../core/offline/offline_queue.dart';
 import '../../../core/offline/queued_action.dart';
+import '../../../core/ui/brand_widgets.dart';
 import '../../../core/ui/confirm_sheet.dart';
 import '../../../core/ui/courier_theme.dart';
 import '../../../core/ui/status_views.dart';
@@ -31,7 +32,7 @@ class TrackingHealthScreen extends ConsumerWidget {
     final healthAsync = ref.watch(trackingHealthProvider);
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: brandAppBar(
         title: Text(strings.healthTitle),
         actions: <Widget>[
           IconButton(
@@ -62,19 +63,34 @@ class _HealthBody extends ConsumerWidget {
     final strings = context.s;
     final problems = health.problems.length;
 
+    final tone = health.isHealthy ? CourierTheme.success : CourierTheme.warning;
     return ListView(
-      padding: const EdgeInsets.only(bottom: 24),
+      padding: const EdgeInsets.only(top: 14, bottom: 24),
       children: <Widget>[
-        Container(
-          width: double.infinity,
-          color: health.isHealthy ? CourierTheme.success : CourierTheme.warning,
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+        // The verdict first, as a coloured hero: green all good, amber not.
+        GradientPanel(
+          margin: const EdgeInsets.symmetric(horizontal: 14),
+          gradient: LinearGradient(
+            colors: <Color>[tone, Color.lerp(tone, Colors.black, 0.25)!],
+            begin: AlignmentDirectional.topStart,
+            end: AlignmentDirectional.bottomEnd,
+          ),
           child: Row(
             children: <Widget>[
-              Icon(
-                health.isHealthy ? Icons.verified : Icons.warning_amber_rounded,
-                color: Colors.white,
-                size: 36,
+              Container(
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.18),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  health.isHealthy
+                      ? Icons.verified
+                      : Icons.warning_amber_rounded,
+                  color: Colors.white,
+                  size: 34,
+                ),
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -97,7 +113,7 @@ class _HealthBody extends ConsumerWidget {
         // Renders nothing on Android. On web it is the whole tracking story:
         // OwnTracks setup in two taps, and what the server last heard.
         const IphoneTrackingSection(),
-        const Divider(height: 32),
+        const SizedBox(height: 16),
         const _FailedActionsSection(),
       ],
     );
@@ -133,23 +149,19 @@ class _CheckRowState extends ConsumerState<_CheckRow> {
           };
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          border: Border.all(color: colour, width: 2),
-          borderRadius: BorderRadius.circular(12),
-          color: colour.withValues(alpha: 0.06),
-        ),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
+      child: SectionCard(
+        accent: ok ? null : colour,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Row(
               children: <Widget>[
-                Icon(
-                  ok ? Icons.check_circle : Icons.error_outline,
-                  color: colour,
-                  size: 30,
+                IconBadge(
+                  icon: ok ? Icons.check_rounded : Icons.priority_high_rounded,
+                  colour: colour,
+                  size: 40,
+                  filled: !ok,
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -308,7 +320,7 @@ class _FailedActionsSectionState extends ConsumerState<_FailedActionsSection> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
           child: Text(
             strings.pendingTitle,
             style: Theme.of(context).textTheme.titleLarge,

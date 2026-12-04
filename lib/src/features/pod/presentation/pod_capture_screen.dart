@@ -10,6 +10,7 @@ import '../../../core/localization/locale_notifier.dart';
 import '../../../core/network/frappe_envelope.dart';
 import '../../../core/offline/action_dispatcher.dart';
 import '../../../core/ui/big_action_button.dart';
+import '../../../core/ui/brand_widgets.dart';
 import '../../../core/ui/courier_theme.dart';
 import '../../../core/ui/status_views.dart';
 import '../../run/presentation/action_refusal.dart';
@@ -113,13 +114,13 @@ class _PodCaptureScreenState extends ConsumerState<PodCaptureScreen> {
 
     if (stop == null) {
       return Scaffold(
-        appBar: AppBar(title: Text(strings.podTitle)),
+        appBar: brandAppBar(title: Text(strings.podTitle)),
         body: EmptyView(title: strings.runEmpty),
       );
     }
 
     return Scaffold(
-      appBar: AppBar(title: Text(strings.podTitle)),
+      appBar: brandAppBar(title: Text(strings.podTitle)),
       body: Column(
         children: <Widget>[
           const SyncStatusBar(),
@@ -148,7 +149,7 @@ class _PodCaptureScreenState extends ConsumerState<PodCaptureScreen> {
                 const SizedBox(height: 8),
                 if (_photo != null) ...<Widget>[
                   ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(CourierTheme.radius),
                     // A proof we cannot render is a proof we should not claim to
                     // hold — hence the explicit fallback rather than an empty box.
                     child: buildProofImage(
@@ -197,7 +198,7 @@ class _PodCaptureScreenState extends ConsumerState<PodCaptureScreen> {
                 Container(
                   decoration: BoxDecoration(
                     border: Border.all(color: CourierTheme.border, width: 2),
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(CourierTheme.radius),
                     color: Colors.white,
                   ),
                   child: Signature(
@@ -543,15 +544,15 @@ class _Box extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: colour.withValues(alpha: 0.10),
-        border: Border.all(color: colour, width: 2),
-        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: colour.withValues(alpha: 0.55), width: 1.5),
+        borderRadius: BorderRadius.circular(CourierTheme.radius),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Row(
             children: <Widget>[
-              Icon(icon, color: colour, size: 30),
+              IconBadge(icon: icon, colour: colour, size: 40, filled: true),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(

@@ -7,6 +7,7 @@ import '../../../core/constants/app_routes.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/localization/locale_notifier.dart';
 import '../../../core/ui/big_action_button.dart';
+import '../../../core/ui/brand_widgets.dart';
 import '../../../core/ui/confirm_sheet.dart';
 import '../../../core/ui/courier_theme.dart';
 import '../../../core/ui/status_views.dart';
@@ -61,22 +62,37 @@ class _DutyEndScreenState extends ConsumerState<DutyEndScreen> {
     final summary = _summary;
 
     return Scaffold(
-      appBar: AppBar(title: Text(strings.dutyEndTitle)),
+      appBar: brandAppBar(title: Text(strings.dutyEndTitle)),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.fromLTRB(14, 16, 14, 24),
           children: <Widget>[
             if (duty.duty != null)
-              LabelledValue(
-                label: strings.dutyBranchLabel,
-                value: duty.duty!.branch,
+              SectionCard(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    LabelledValue(
+                      label: strings.dutyBranchLabel,
+                      value: duty.duty!.branch,
+                      icon: Icons.storefront,
+                    ),
+                    if (duty.duty?.startTime != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: StatusPill(
+                          text: strings.dutyOpenSince(
+                            formatClock(strings, duty.duty!.startTime),
+                          ),
+                          colour: CourierTheme.success,
+                          icon: Icons.schedule,
+                        ),
+                      ),
+                  ],
+                ),
               ),
-            if (duty.duty?.startTime != null)
-              Text(
-                strings.dutyOpenSince(formatClock(strings, duty.duty!.startTime)),
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            const Divider(height: 28),
+            const SizedBox(height: 12),
 
             if (_loadingSummary)
               const Padding(
@@ -87,19 +103,15 @@ class _DutyEndScreenState extends ConsumerState<DutyEndScreen> {
               // No summary means no network. Ending a shift must still work — but
               // say plainly that the figures are missing rather than showing zeros
               // that look authoritative.
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: CourierTheme.warning.withValues(alpha: 0.12),
-                  border: Border.all(color: CourierTheme.warning, width: 2),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(strings.commonErrorNoConnection),
+              InfoBanner(
+                tone: CourierTheme.warning,
+                icon: Icons.wifi_off,
+                text: strings.commonErrorNoConnection,
               )
             else
               _SummaryBlock(summary: summary),
 
-            const SizedBox(height: 24),
+            const SizedBox(height: 14),
             TextField(
               controller: _cashController,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -165,30 +177,62 @@ class _SummaryBlock extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = context.s;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        LabelledValue(
-          label: strings.runTitle,
-          value: strings.runProgress(summary.stopsDelivered, summary.stopsTotal),
-        ),
-        if (summary.stopsFailed > 0)
-          LabelledValue(
-            label: strings.stopFailed,
-            value: '${summary.stopsFailed}',
-            valueColor: CourierTheme.danger,
+        // The figure the hand-over is about, as the hero.
+        GradientPanel(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                strings.cashExpectedTotal,
+                style: const TextStyle(color: Color(0xE6FFFFFF), fontSize: 17),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                formatMoney(strings, summary.expectedCash),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 38,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
           ),
-        LabelledValue(
-          label: strings.cashOpeningFloat,
-          value: formatMoney(strings, summary.openingFloat),
         ),
-        LabelledValue(
-          label: strings.cashExpectedTotal,
-          value: formatMoney(strings, summary.expectedCash),
-          emphasise: true,
-        ),
-        LabelledValue(
-          label: strings.cashDeclareDeposit,
-          value: formatMoney(strings, summary.declaredCash),
+        const SizedBox(height: 12),
+        SectionCard(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              LabelledValue(
+                label: strings.runTitle,
+                value: strings.runProgress(
+                  summary.stopsDelivered,
+                  summary.stopsTotal,
+                ),
+                icon: Icons.local_shipping_outlined,
+              ),
+              if (summary.stopsFailed > 0)
+                LabelledValue(
+                  label: strings.stopFailed,
+                  value: '${summary.stopsFailed}',
+                  valueColor: CourierTheme.danger,
+                  icon: Icons.report_problem_outlined,
+                ),
+              LabelledValue(
+                label: strings.cashOpeningFloat,
+                value: formatMoney(strings, summary.openingFloat),
+                icon: Icons.account_balance_wallet_outlined,
+              ),
+              LabelledValue(
+                label: strings.cashDeclareDeposit,
+                value: formatMoney(strings, summary.declaredCash),
+                icon: Icons.upload_file,
+              ),
+            ],
+          ),
         ),
       ],
     );

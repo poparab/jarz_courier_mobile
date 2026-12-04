@@ -129,6 +129,22 @@ abstract class AppStrings {
   String get runToCollect;
   String get runStopNumber;
 
+  /// Heading over the first stop still to do.
+  String get runNextStop;
+
+  /// Heading over the rest of the list.
+  String get runOtherStops;
+
+  // ── Status bar (duty • tracking • orders) ──────────────────────────────
+  String get statusOnShift;
+  String get statusOffShift;
+
+  /// "3 orders in hand"
+  String statusOrdersInHand(int count);
+
+  /// Greeting on the start-of-shift card: "Hi, Ahmed".
+  String dutyGreeting(String name);
+
   // ── Stop detail ────────────────────────────────────────────────────────
   String get stopTitle;
   String get stopCall;

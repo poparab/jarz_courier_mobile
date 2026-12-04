@@ -167,6 +167,21 @@ class EnglishStrings extends AppStrings {
   String get runToCollect => 'To collect';
   @override
   String get runStopNumber => 'Stop';
+  @override
+  String get runNextStop => 'Next order';
+  @override
+  String get runOtherStops => 'All orders';
+
+  // ── Status bar ─────────────────────────────────────────────────────────
+  @override
+  String get statusOnShift => 'On shift';
+  @override
+  String get statusOffShift => 'Off shift';
+  @override
+  String statusOrdersInHand(int count) =>
+      count == 1 ? '1 order in hand' : '$count orders in hand';
+  @override
+  String dutyGreeting(String name) => 'Hi, $name';
 
   // ── Stop ───────────────────────────────────────────────────────────────
   @override

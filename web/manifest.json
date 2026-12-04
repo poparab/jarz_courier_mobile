@@ -1,11 +1,11 @@
 {
-    "name": "jarz_courier",
-    "short_name": "jarz_courier",
+    "name": "Jarz Courier",
+    "short_name": "Jarz Courier",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#FFFFFF",
+    "theme_color": "#434057",
+    "description": "Jarz courier app: run sheet, proof of delivery, cash and shift tracking.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

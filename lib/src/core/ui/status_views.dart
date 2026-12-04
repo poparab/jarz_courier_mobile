@@ -7,6 +7,7 @@ import '../constants/app_routes.dart';
 import '../localization/app_strings.dart';
 import '../sync/offline_sync_service.dart';
 import 'big_action_button.dart';
+import 'brand_widgets.dart';
 import 'courier_theme.dart';
 
 /// Full-screen busy state. Deliberately wordy — a blank spinner tells a courier
@@ -22,13 +23,62 @@ class LoadingView extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          const CircularProgressIndicator(strokeWidth: 4),
+          Container(
+            width: 76,
+            height: 76,
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: CourierTheme.surface,
+              shape: BoxShape.circle,
+              boxShadow: CourierTheme.softShadow(),
+            ),
+            child: const CircularProgressIndicator(strokeWidth: 4),
+          ),
           const SizedBox(height: 20),
           Text(
             message ?? AppStrings.of(context).commonLoading,
-            style: Theme.of(context).textTheme.bodyLarge,
+            style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The large "illustration" used by the empty and error states: an icon in
+/// two soft concentric discs. Pure shapes — no image asset to load or scale.
+class StateIllustration extends StatelessWidget {
+  const StateIllustration({
+    super.key,
+    required this.icon,
+    this.colour = CourierTheme.brand,
+    this.size = 132,
+  });
+
+  final IconData icon;
+  final Color colour;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: colour.withValues(alpha: 0.07),
+        shape: BoxShape.circle,
+      ),
+      alignment: Alignment.center,
+      child: Container(
+        width: size * 0.7,
+        height: size * 0.7,
+        decoration: BoxDecoration(
+          color: colour.withValues(alpha: 0.14),
+          shape: BoxShape.circle,
+        ),
+        child: Icon(icon, size: size * 0.36, color: colour),
       ),
     );
   }
@@ -53,14 +103,20 @@ class ErrorRetryView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            const Icon(Icons.cloud_off, size: 64, color: CourierTheme.inkSoft),
+            const StateIllustration(
+              icon: Icons.cloud_off_rounded,
+              colour: CourierTheme.danger,
+              size: 96,
+            ),
             const SizedBox(height: 16),
             Text(
               message ?? strings.commonErrorGeneric,
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyLarge,
+              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
             ),
-            const SizedBox(height: 28),
+            const SizedBox(height: 24),
             BigActionButton(
               label: strings.commonRetry,
               icon: Icons.refresh,
@@ -94,8 +150,8 @@ class EmptyView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Icon(icon, size: 72, color: CourierTheme.inkSoft),
-            const SizedBox(height: 16),
+            StateIllustration(icon: icon),
+            const SizedBox(height: 18),
             Text(
               title,
               textAlign: TextAlign.center,
@@ -179,10 +235,18 @@ class _Strip extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           child: Row(
             children: <Widget>[
-              Icon(icon, color: Colors.white, size: 24),
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.2),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, color: Colors.white, size: 22),
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
@@ -213,6 +277,7 @@ class LabelledValue extends StatelessWidget {
     required this.value,
     this.emphasise = false,
     this.valueColor,
+    this.icon,
   });
 
   final String label;
@@ -220,24 +285,45 @@ class LabelledValue extends StatelessWidget {
   final bool emphasise;
   final Color? valueColor;
 
+  /// Optional leading icon badge, for rows inside cards.
+  final IconData? icon;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final column = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(label, style: theme.textTheme.bodySmall),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          style: emphasise
+              ? theme.textTheme.headlineMedium?.copyWith(color: valueColor)
+              : theme.textTheme.bodyLarge?.copyWith(
+                  color: valueColor,
+                  fontWeight: FontWeight.w700,
+                ),
+        ),
+      ],
+    );
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text(label, style: theme.textTheme.bodySmall),
-          const SizedBox(height: 2),
-          Text(
-            value,
-            style: emphasise
-                ? theme.textTheme.headlineMedium?.copyWith(color: valueColor)
-                : theme.textTheme.bodyLarge?.copyWith(color: valueColor),
-          ),
-        ],
-      ),
+      child: icon == null
+          ? column
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                IconBadge(
+                  icon: icon!,
+                  colour: valueColor ?? CourierTheme.brand,
+                  size: 40,
+                ),
+                const SizedBox(width: 12),
+                Expanded(child: column),
+              ],
+            ),
     );
   }
 }

@@ -19,6 +19,7 @@ import '../features/settings/presentation/settings_screen.dart';
 import '../features/tracking/presentation/tracking_health_screen.dart';
 import 'constants/app_routes.dart';
 import 'localization/app_strings.dart';
+import 'ui/brand_widgets.dart';
 import 'ui/status_views.dart';
 
 /// GoRouter with three sequential gates.
@@ -182,8 +183,20 @@ class _SplashScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Continues the native splash (logo on white) so a cold start reads as one
+    // branded moment rather than a white flash and then a spinner.
     return Scaffold(
-      body: LoadingView(message: AppStrings.of(context).commonLoading),
+      backgroundColor: Colors.white,
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            const JarzLogo(size: 128, elevated: false),
+            const SizedBox(height: 28),
+            LoadingView(message: AppStrings.of(context).commonLoading),
+          ],
+        ),
+      ),
     );
   }
 }

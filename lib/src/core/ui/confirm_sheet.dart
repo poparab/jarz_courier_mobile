@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../localization/app_strings.dart';
 import 'big_action_button.dart';
+import 'brand_widgets.dart';
 import 'courier_theme.dart';
 
 /// Confirmation for anything irreversible.
@@ -31,24 +32,39 @@ Future<bool> confirmAction(
     isDismissible: true,
     backgroundColor: CourierTheme.surface,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
     builder: (sheetContext) {
+      final tone = destructive ? CourierTheme.danger : CourierTheme.brand;
       return SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
+              Center(
+                child: Container(
+                  width: 44,
+                  height: 5,
+                  margin: const EdgeInsets.only(bottom: 16),
+                  decoration: BoxDecoration(
+                    color: CourierTheme.border,
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
+              ),
               Row(
                 children: <Widget>[
-                  Icon(
-                    icon ?? (destructive ? Icons.warning_amber_rounded : Icons.help_outline),
-                    size: 34,
-                    color: destructive ? CourierTheme.danger : CourierTheme.brand,
+                  IconBadge(
+                    icon: icon ??
+                        (destructive
+                            ? Icons.warning_amber_rounded
+                            : Icons.help_outline),
+                    colour: tone,
+                    size: 52,
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 14),
                   Expanded(
                     child: Text(
                       title,

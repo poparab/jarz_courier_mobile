@@ -35,7 +35,7 @@ class StopMap extends StatelessWidget {
     final point = LatLng(latitude, longitude);
 
     return ClipRRect(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(CourierTheme.radius),
       child: SizedBox(
         height: height,
         child: FlutterMap(

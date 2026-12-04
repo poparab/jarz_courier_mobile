@@ -3,7 +3,7 @@ description: "Jarz courier delivery app — run sheet, proof of delivery, cash a
 # Never publish: this is a private fleet app.
 publish_to: 'none'
 
-version: 1.0.0+1
+version: 1.1.0+2
 
 environment:
   sdk: ^3.8.1
@@ -89,6 +89,12 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  # Brand icons and the cold-start splash, generated from assets/icons/*.
+  # Same tools and majors as the POS app. Re-run after changing a source image:
+  #   dart run flutter_launcher_icons
+  #   dart run flutter_native_splash:create
+  flutter_launcher_icons: ^0.14.1
+  flutter_native_splash: ^2.4.7
 
 flutter:
   uses-material-design: true
@@ -98,3 +104,41 @@ flutter:
     - .env.staging
     - .env.prod
     - shorebird.yaml
+    # Brand: the Jarz logo (downsized copy of the POS app's logo) and Tajawal,
+    # the Arabic-first UI face shared with the POS screenshots. assets/icons/
+    # holds icon/splash sources for the generators only and is not bundled.
+    - assets/images/logo.png
+
+  fonts:
+    - family: Tajawal
+      fonts:
+        - asset: assets/fonts/Tajawal-Regular.ttf
+        - asset: assets/fonts/Tajawal-Bold.ttf
+          weight: 700
+
+# Launcher icons. Production uses main/res (shared by every flavor that has no
+# res of its own); staging gets a STG-badged variant from
+# flutter_launcher_icons-staging.yaml so the two installs are told apart.
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: assets/icons/icon.png
+  min_sdk_android: 24
+  adaptive_icon_background: "#FFFFFF"
+  adaptive_icon_foreground: assets/icons/icon_foreground.png
+  web:
+    generate: true
+    image_path: assets/icons/icon.png
+    background_color: "#FFFFFF"
+    theme_color: "#434057"
+
+# Cold-start splash: the Jarz logo on white, so the first frame is branded
+# instead of a blank screen. Android only; the web build keeps index.html.
+flutter_native_splash:
+  color: "#FFFFFF"
+  image: assets/icons/splash.png
+  android_12:
+    image: assets/icons/splash.png
+    icon_background_color: "#FFFFFF"
+  ios: false
+  web: false

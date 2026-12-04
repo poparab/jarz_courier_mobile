@@ -8,8 +8,8 @@ import 'package:go_router/go_router.dart';
 import '../../../core/constants/app_routes.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/ui/big_action_button.dart';
+import '../../../core/ui/brand_widgets.dart';
 import '../../../core/ui/courier_theme.dart';
-import '../../../core/ui/status_views.dart';
 import '../../auth/state/auth_notifier.dart';
 import '../../tracking/health/tracking_health.dart';
 import '../../tracking/state/tracking_notifier.dart';
@@ -47,7 +47,7 @@ class _DutyStartScreenState extends ConsumerState<DutyStartScreen> {
     final branch = profile?.branch;
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: brandAppBar(
         title: Text(strings.dutyStartTitle),
         actions: <Widget>[
           IconButton(
@@ -64,55 +64,120 @@ class _DutyStartScreenState extends ConsumerState<DutyStartScreen> {
       ),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.fromLTRB(14, 16, 14, 24),
           children: <Widget>[
-            if (profile != null)
-              Text(
-                profile.displayName,
-                style: Theme.of(context).textTheme.headlineMedium,
+            // Who and where: the courier, their branch, and that they are not
+            // on shift yet.
+            GradientPanel(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      _Avatar(name: profile?.displayName),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Text(
+                          profile == null
+                              ? strings.dutyStartTitle
+                              : strings.dutyGreeting(profile.displayName),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 24,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Row(
+                      children: <Widget>[
+                        const Icon(Icons.storefront, size: 26),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                strings.dutyBranchLabel,
+                                style: const TextStyle(
+                                  color: Color(0xE6FFFFFF),
+                                  fontSize: 15,
+                                ),
+                              ),
+                              Text(
+                                branch ?? strings.commonNone,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        StatusPill(
+                          text: strings.statusOffShift,
+                          colour: Colors.white,
+                          icon: Icons.schedule,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-            const SizedBox(height: 4),
-            LabelledValue(
-              label: strings.dutyBranchLabel,
-              value: branch ?? strings.commonNone,
             ),
-            const Divider(height: 28),
 
             // The tracking gate, stated before the courier fills anything in.
-            if (health != null && !health.canStartDuty)
+            if (health != null && !health.canStartDuty) ...<Widget>[
+              const SizedBox(height: 14),
               _TrackingBlocker(problems: health.blockers.length),
+            ],
 
-            const SizedBox(height: 16),
-            TextField(
-              controller: _floatController,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              textDirection: TextDirection.ltr,
-              inputFormatters: <TextInputFormatter>[
-                FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
-              ],
-              decoration: InputDecoration(
-                labelText: strings.dutyOpeningFloatLabel,
-                prefixIcon: const Icon(Icons.payments_outlined, size: 28),
+            const SizedBox(height: 14),
+            SectionCard(
+              child: TextField(
+                controller: _floatController,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                textDirection: TextDirection.ltr,
+                style: const TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
+                ),
+                inputFormatters: <TextInputFormatter>[
+                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                ],
+                decoration: InputDecoration(
+                  labelText: strings.dutyOpeningFloatLabel,
+                  prefixIcon: const Icon(Icons.payments_outlined, size: 28),
+                ),
               ),
             ),
-            const SizedBox(height: 32),
+            const SizedBox(height: 24),
             BigActionButton(
               label: strings.dutyStartButton,
-              icon: Icons.play_circle_outline,
+              icon: Icons.play_arrow_rounded,
               color: CourierTheme.success,
               busy: duty.busy,
               onPressed: (branch == null || branch.isEmpty) ? null : _start,
             ),
             if (branch == null || branch.isEmpty) ...<Widget>[
               const SizedBox(height: 12),
-              Text(
-                strings.loginNotACourier,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                  color: CourierTheme.danger,
-                ),
+              InfoBanner(
+                tone: CourierTheme.danger,
+                icon: Icons.person_off_outlined,
+                text: strings.loginNotACourier,
               ),
             ],
           ],
@@ -181,49 +246,49 @@ class _TrackingBlocker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = context.s;
+    return InfoBanner(
+      tone: CourierTheme.danger,
+      icon: Icons.gps_off,
+      title: strings.dutyBlockedByTrackingTitle,
+      text: '${strings.dutyBlockedByTrackingBody}\n'
+          '${strings.healthProblemCount(problems)}',
+      action: OutlinedButton.icon(
+        onPressed: () => context.push(AppRoutes.trackingHealth),
+        icon: const Icon(Icons.health_and_safety_outlined, size: 24),
+        label: Text(strings.dutyOpenTrackingHealth),
+      ),
+    );
+  }
+}
+
+/// The courier's initial in a white disc — a friendly anchor for the card.
+class _Avatar extends StatelessWidget {
+  const _Avatar({required this.name});
+
+  final String? name;
+
+  @override
+  Widget build(BuildContext context) {
+    final trimmed = name?.trim() ?? '';
+    final initial = trimmed.isEmpty ? '' : trimmed.characters.first;
     return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: CourierTheme.danger.withValues(alpha: 0.10),
-        border: Border.all(color: CourierTheme.danger, width: 2),
-        borderRadius: BorderRadius.circular(12),
+      width: 58,
+      height: 58,
+      alignment: Alignment.center,
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        shape: BoxShape.circle,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              const Icon(
-                Icons.gps_off,
-                color: CourierTheme.danger,
-                size: 30,
+      child: initial.isEmpty
+          ? const Icon(Icons.delivery_dining, color: CourierTheme.brand, size: 32)
+          : Text(
+              initial,
+              style: const TextStyle(
+                color: CourierTheme.brand,
+                fontSize: 26,
+                fontWeight: FontWeight.w800,
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  strings.dutyBlockedByTrackingTitle,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        color: CourierTheme.danger,
-                      ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(strings.dutyBlockedByTrackingBody),
-          const SizedBox(height: 4),
-          Text(
-            strings.healthProblemCount(problems),
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: () => context.push(AppRoutes.trackingHealth),
-            icon: const Icon(Icons.health_and_safety_outlined, size: 24),
-            label: Text(strings.dutyOpenTrackingHealth),
-          ),
-        ],
-      ),
+            ),
     );
   }
 }

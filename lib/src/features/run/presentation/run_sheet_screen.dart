@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -6,9 +7,11 @@ import '../../../core/constants/app_routes.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/localization/locale_notifier.dart';
 import '../../../core/network/frappe_envelope.dart';
+import '../../../core/ui/brand_widgets.dart';
 import '../../../core/ui/courier_theme.dart';
 import '../../../core/ui/status_views.dart';
 import '../state/run_notifier.dart';
+import 'widgets/courier_status_bar.dart';
 import 'widgets/location_gate_banner.dart';
 import 'widgets/stop_card.dart';
 
@@ -28,44 +31,26 @@ class RunSheetScreen extends ConsumerWidget {
     final progress = ref.watch(runProgressProvider);
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(strings.runTitle),
-        actions: <Widget>[
-          IconButton(
-            icon: const Icon(Icons.account_balance_wallet_outlined, size: 28),
-            tooltip: strings.cashTitle,
-            onPressed: () => context.push(AppRoutes.cash),
-          ),
-          IconButton(
-            icon: const Icon(Icons.person_outline, size: 28),
-            tooltip: strings.accountTitle,
-            onPressed: () => context.push(AppRoutes.account),
-          ),
-          IconButton(
-            icon: const Icon(Icons.more_vert, size: 28),
-            tooltip: strings.settingsTitle,
-            onPressed: () => context.push(AppRoutes.settings),
-          ),
-        ],
-      ),
       body: Column(
         children: <Widget>[
-          const SyncStatusBar(),
-          const LocationGateBanner(),
-          _ProgressHeader(
+          _RunHeader(
             done: progress.done,
             total: progress.total,
             toCollect: progress.toCollect,
           ),
+          const SyncStatusBar(),
+          const LocationGateBanner(),
           Expanded(
             child: RefreshIndicator(
               onRefresh: () => ref.read(runProvider.notifier).refresh(),
               child: runAsync.when(
-                loading: () => const LoadingView(),
+                // Card-shaped placeholders: the courier sees where the orders
+                // will land instead of a lone spinner.
+                loading: () => const SkeletonList(),
                 error: (error, _) => ListView(
                   children: <Widget>[
                     SizedBox(
-                      height: 360,
+                      height: 440,
                       child: ErrorRetryView(
                         // A 403 here is not a transport problem and retrying will
                         // never fix it: the login is valid but is not provisioned
@@ -86,7 +71,7 @@ class RunSheetScreen extends ConsumerWidget {
                     return ListView(
                       children: <Widget>[
                         SizedBox(
-                          height: 360,
+                          height: 400,
                           child: EmptyView(
                             title: strings.runEmpty,
                             hint: strings.runEmptyHint,
@@ -97,15 +82,50 @@ class RunSheetScreen extends ConsumerWidget {
                     );
                   }
 
+                  // The first stop still to do is "next". The list order is the
+                  // server's (delivered stops already sink to the bottom), so
+                  // the highlight never reorders anything under a thumb.
+                  final nextIndex = stops.indexWhere(
+                    (s) => !s.isDelivered && !s.hasFailed,
+                  );
+                  final labelled = nextIndex == 0;
+
                   return ListView.builder(
-                    padding: const EdgeInsets.only(top: 6, bottom: 24),
+                    // Room under the last card for the End-shift button.
+                    padding: const EdgeInsets.only(top: 8, bottom: 104),
                     itemCount: stops.length,
                     itemBuilder: (context, index) {
                       final stop = stops[index];
-                      return StopCard(
+                      final card = StopCard(
                         stop: stop,
+                        isNext: index == nextIndex,
                         onTap: () =>
                             context.push(AppRoutes.stopDetail(stop.invoiceId)),
+                      );
+                      if (!labelled || index > 1) return card;
+                      if (index == 0) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            _ListLabel(
+                              text: strings.runNextStop,
+                              icon: Icons.near_me,
+                              colour: CourierBrand.berryDeep,
+                            ),
+                            card,
+                          ],
+                        );
+                      }
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          _ListLabel(
+                            text: strings.runOtherStops,
+                            icon: Icons.format_list_numbered,
+                            colour: CourierTheme.inkSoft,
+                          ),
+                          card,
+                        ],
                       );
                     },
                   );
@@ -129,8 +149,14 @@ class RunSheetScreen extends ConsumerWidget {
   }
 }
 
-class _ProgressHeader extends StatelessWidget {
-  const _ProgressHeader({
+/// The gradient header of the home screen: brand, the three shortcuts, the
+/// status bar (shift • tracking • orders) and today's progress.
+///
+/// Custom rather than an [AppBar] because it carries the status bar and the
+/// progress figures; everything a courier checks between stops is in this one
+/// block at the top.
+class _RunHeader extends StatelessWidget {
+  const _RunHeader({
     required this.done,
     required this.total,
     required this.toCollect,
@@ -143,48 +169,175 @@ class _ProgressHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = context.s;
-    if (total == 0) return const SizedBox.shrink();
 
-    return Container(
-      width: double.infinity,
-      color: CourierTheme.surfaceMuted,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      child: Row(
-        children: <Widget>[
-          Expanded(
+    // Light status-bar icons over the plum header; there is no AppBar here to
+    // set them.
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Container(
+        decoration: const BoxDecoration(
+          gradient: CourierBrand.headerGradient,
+          borderRadius: BorderRadius.vertical(bottom: Radius.circular(26)),
+        ),
+        child: SafeArea(
+          bottom: false,
+          child: Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 4, 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Text(
-                  strings.runProgress(done, total),
-                  style: Theme.of(context).textTheme.titleMedium,
+                Row(
+                  children: <Widget>[
+                    const JarzLogo(size: 42, elevated: false),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        strings.runTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    _HeaderAction(
+                      icon: Icons.account_balance_wallet_outlined,
+                      tooltip: strings.cashTitle,
+                      onPressed: () => context.push(AppRoutes.cash),
+                    ),
+                    _HeaderAction(
+                      icon: Icons.person_outline,
+                      tooltip: strings.accountTitle,
+                      onPressed: () => context.push(AppRoutes.account),
+                    ),
+                    _HeaderAction(
+                      icon: Icons.more_vert,
+                      tooltip: strings.settingsTitle,
+                      onPressed: () => context.push(AppRoutes.settings),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 6),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: LinearProgressIndicator(
-                    value: total == 0 ? 0 : done / total,
-                    minHeight: 10,
-                    backgroundColor: CourierTheme.border,
-                    color: CourierTheme.success,
+                const SizedBox(height: 10),
+                const Padding(
+                  padding: EdgeInsetsDirectional.only(end: 12),
+                  child: CourierStatusBar(),
+                ),
+                if (total > 0) ...<Widget>[
+                  const SizedBox(height: 14),
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 12),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: <Widget>[
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                strings.runProgress(done, total),
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(6),
+                                child: LinearProgressIndicator(
+                                  value: total == 0 ? 0 : done / total,
+                                  minHeight: 10,
+                                  backgroundColor:
+                                      Colors.white.withValues(alpha: 0.22),
+                                  color: const Color(0xFF7CF0AE),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: <Widget>[
+                            Text(
+                              strings.runToCollect,
+                              style: const TextStyle(
+                                color: Color(0xE6FFFFFF),
+                                fontSize: 15,
+                              ),
+                            ),
+                            Text(
+                              formatMoney(strings, toCollect),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 24,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
           ),
-          const SizedBox(width: 16),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: <Widget>[
-              Text(strings.runToCollect,
-                  style: Theme.of(context).textTheme.bodySmall),
-              Text(
-                formatMoney(strings, toCollect),
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      color: CourierTheme.danger,
-                    ),
-              ),
-            ],
+        ),
+      ),
+    );
+  }
+}
+
+class _HeaderAction extends StatelessWidget {
+  const _HeaderAction({
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      icon: Icon(icon, size: 28, color: Colors.white),
+      tooltip: tooltip,
+      onPressed: onPressed,
+    );
+  }
+}
+
+class _ListLabel extends StatelessWidget {
+  const _ListLabel({
+    required this.text,
+    required this.icon,
+    required this.colour,
+  });
+
+  final String text;
+  final IconData icon;
+  final Color colour;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(18, 10, 18, 2),
+      child: Row(
+        children: <Widget>[
+          Icon(icon, size: 20, color: colour),
+          const SizedBox(width: 6),
+          Text(
+            text,
+            style: TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w800,
+              color: colour,
+            ),
           ),
         ],
       ),

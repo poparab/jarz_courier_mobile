@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/app_strings.dart';
 import '../../../core/localization/locale_notifier.dart';
+import '../../../core/ui/brand_widgets.dart';
 import '../../../core/ui/courier_theme.dart';
 import '../../../core/ui/status_views.dart';
 import '../data/models/courier_statement.dart';
@@ -24,7 +25,7 @@ class MyAccountScreen extends ConsumerWidget {
     final statementAsync = ref.watch(statementProvider);
 
     return Scaffold(
-      appBar: AppBar(title: Text(strings.accountTitle)),
+      appBar: brandAppBar(title: Text(strings.accountTitle)),
       body: Column(
         children: <Widget>[
           const SyncStatusBar(),
@@ -36,7 +37,7 @@ class MyAccountScreen extends ConsumerWidget {
                 error: (_, _) => ListView(
                   children: <Widget>[
                     SizedBox(
-                      height: 360,
+                      height: 440,
                       child: ErrorRetryView(
                         onRetry: () =>
                             ref.read(statementProvider.notifier).refresh(),
@@ -64,22 +65,17 @@ class _StatementBody extends StatelessWidget {
     final strings = context.s;
 
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(14, 16, 14, 24),
       children: <Widget>[
         // The headline figure, and the only one that gets full-screen treatment:
         // it is what a courier is actually asking when they open this screen.
-        Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: CourierTheme.brand,
-            borderRadius: BorderRadius.circular(16),
-          ),
+        GradientPanel(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Text(
                 strings.accountUnsettled,
-                style: const TextStyle(color: Colors.white70, fontSize: 17),
+                style: const TextStyle(color: Color(0xE6FFFFFF), fontSize: 17),
               ),
               const SizedBox(height: 4),
               Text(
@@ -94,76 +90,93 @@ class _StatementBody extends StatelessWidget {
                 const SizedBox(height: 6),
                 Text(
                   formatAgo(strings, statement.asOf),
-                  style: const TextStyle(color: Colors.white70, fontSize: 15),
+                  style: const TextStyle(color: Color(0xE6FFFFFF), fontSize: 15),
                 ),
               ],
             ],
           ),
         ),
-        const SizedBox(height: 8),
-        LabelledValue(
-          label: strings.accountCollectedToday,
-          value: formatMoney(strings, statement.collectedToday),
-        ),
-        LabelledValue(
-          label: strings.accountFeesEarned,
-          value: formatMoney(strings, statement.feesEarned),
-          valueColor: CourierTheme.success,
-        ),
-        if (statement.deductions != 0)
-          LabelledValue(
-            label: strings.accountDeductions,
-            value: formatMoney(strings, statement.deductions),
-            valueColor: CourierTheme.danger,
-          ),
-        const Divider(height: 32),
-
-        Text(
-          strings.cashDeclareDeposit,
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
-        const SizedBox(height: 8),
-        if (statement.deposits.isEmpty)
-          Text(
-            strings.cashNoDeposits,
-            style: Theme.of(context).textTheme.bodySmall,
-          )
-        else
-          for (final deposit in statement.deposits)
-            _DepositRow(deposit: deposit),
-        const Divider(height: 32),
-
-        Text(
-          strings.accountSettlementHistory,
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
-        const SizedBox(height: 8),
-        if (statement.settlements.isEmpty)
-          Text(
-            strings.accountNoHistory,
-            style: Theme.of(context).textTheme.bodySmall,
-          )
-        else
-          for (final entry in statement.settlements)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(formatMoney(strings, entry.amount)),
-              subtitle: Text(
-                <String>[
-                  if (entry.postedOn != null)
-                    formatClock(strings, entry.postedOn),
-                  if (entry.description != null) entry.description!,
-                  if (entry.journalEntry != null) entry.journalEntry!,
-                ].join(' · '),
+        const SizedBox(height: 12),
+        SectionCard(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              LabelledValue(
+                label: strings.accountCollectedToday,
+                value: formatMoney(strings, statement.collectedToday),
+                icon: Icons.payments_outlined,
               ),
-            ),
-        const SizedBox(height: 24),
+              LabelledValue(
+                label: strings.accountFeesEarned,
+                value: formatMoney(strings, statement.feesEarned),
+                valueColor: CourierTheme.success,
+                icon: Icons.trending_up,
+              ),
+              if (statement.deductions != 0)
+                LabelledValue(
+                  label: strings.accountDeductions,
+                  value: formatMoney(strings, statement.deductions),
+                  valueColor: CourierTheme.danger,
+                  icon: Icons.trending_down,
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        SectionCard(
+          title: strings.cashDeclareDeposit,
+          icon: Icons.upload_file,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              if (statement.deposits.isEmpty)
+                Text(
+                  strings.cashNoDeposits,
+                  style: Theme.of(context).textTheme.bodySmall,
+                )
+              else
+                for (final deposit in statement.deposits)
+                  _DepositRow(deposit: deposit),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        SectionCard(
+          title: strings.accountSettlementHistory,
+          icon: Icons.history,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              if (statement.settlements.isEmpty)
+                Text(
+                  strings.accountNoHistory,
+                  style: Theme.of(context).textTheme.bodySmall,
+                )
+              else
+                for (final entry in statement.settlements)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(formatMoney(strings, entry.amount)),
+                    subtitle: Text(
+                      <String>[
+                        if (entry.postedOn != null)
+                          formatClock(strings, entry.postedOn),
+                        if (entry.description != null) entry.description!,
+                        if (entry.journalEntry != null) entry.journalEntry!,
+                      ].join(' · '),
+                    ),
+                  ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
 
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             color: CourierTheme.surfaceMuted,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(CourierTheme.radius),
           ),
           child: Row(
             children: <Widget>[
@@ -203,12 +216,12 @@ class _DepositRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         children: <Widget>[
-          Icon(
-            deposit.method == DepositMethod.instapay.wireName
+          IconBadge(
+            icon: deposit.method == DepositMethod.instapay.wireName
                 ? Icons.smartphone
                 : Icons.payments,
-            size: 28,
-            color: colour,
+            colour: colour,
+            size: 44,
           ),
           const SizedBox(width: 12),
           Expanded(

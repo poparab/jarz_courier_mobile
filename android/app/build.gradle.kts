@@ -68,7 +68,7 @@ android {
             dimension = "environment"
             applicationIdSuffix = ".staging"
             versionNameSuffix = "-staging"
-            manifestPlaceholders["appLabel"] = "Jarz Courier Staging"
+            manifestPlaceholders["appLabel"] = "Jarz Courier STG"
         }
 
         create("production") {

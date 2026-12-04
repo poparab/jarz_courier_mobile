@@ -175,19 +175,19 @@ class _ReasonRow extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 10),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(CourierTheme.radius),
         child: Container(
           constraints: const BoxConstraints(minHeight: 64),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           decoration: BoxDecoration(
             color: selected
                 ? CourierTheme.brand.withValues(alpha: 0.10)
-                : CourierTheme.surfaceMuted,
+                : CourierTheme.surface,
             border: Border.all(
               color: selected ? CourierTheme.brand : CourierTheme.border,
               width: selected ? 3 : 2,
             ),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(CourierTheme.radius),
           ),
           child: Row(
             children: <Widget>[

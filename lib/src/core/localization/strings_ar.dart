@@ -171,6 +171,20 @@ class ArabicStrings extends AppStrings {
   String get runToCollect => 'المطلوب تحصيله';
   @override
   String get runStopNumber => 'ترتيب';
+  @override
+  String get runNextStop => 'الأوردر الجاي';
+  @override
+  String get runOtherStops => 'كل الأوردرات';
+
+  // ── Status bar ─────────────────────────────────────────────────────────
+  @override
+  String get statusOnShift => 'في الشيفت';
+  @override
+  String get statusOffShift => 'خارج الشيفت';
+  @override
+  String statusOrdersInHand(int count) => 'معاك $count أوردر';
+  @override
+  String dutyGreeting(String name) => 'أهلاً، $name';
 
   // ── Stop ───────────────────────────────────────────────────────────────
   @override

@@ -1,0 +1,15 @@
+# Staging launcher icon: the production mark with a STG badge, so a tester with
+# both installs can tell them apart at a glance. Written to
+# android/app/src/staging/res, which overrides main/res for the staging flavor.
+#
+# Note: while this file exists, `dart run flutter_launcher_icons` processes ONLY
+# the flavor files and ignores the pubspec.yaml section (production = main/res
+# + web). To regenerate production, move this file aside, run the tool, put it
+# back, and run it again.
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: assets/icons/icon_staging.png
+  min_sdk_android: 24
+  adaptive_icon_background: "#FFFFFF"
+  adaptive_icon_foreground: assets/icons/icon_foreground_staging.png

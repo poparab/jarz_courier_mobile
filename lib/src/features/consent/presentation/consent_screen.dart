@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/app_strings.dart';
 import '../../../core/ui/big_action_button.dart';
+import '../../../core/ui/brand_widgets.dart';
 import '../../../core/ui/courier_theme.dart';
 import '../data/consent_store.dart';
 
@@ -31,19 +32,33 @@ class _ConsentScreenState extends ConsumerState<ConsentScreen> {
     final strings = context.s;
 
     return Scaffold(
-      appBar: AppBar(title: Text(strings.consentTitle)),
+      appBar: brandAppBar(title: Text(strings.consentTitle)),
       body: SafeArea(
         child: Column(
           children: <Widget>[
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.all(20),
+                padding: const EdgeInsets.fromLTRB(14, 16, 14, 16),
                 children: <Widget>[
-                  Text(
-                    strings.consentIntro,
-                    style: Theme.of(context).textTheme.titleMedium,
+                  GradientPanel(
+                    child: Row(
+                      children: <Widget>[
+                        const JarzLogo(size: 64, elevated: false),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Text(
+                            strings.consentIntro,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 19,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 14),
                   _ConsentPoint(
                     icon: Icons.schedule,
                     text: strings.consentPointOnlyOnDuty,
@@ -66,29 +81,16 @@ class _ConsentScreenState extends ConsumerState<ConsentScreen> {
                   ),
                   if (_declined) ...<Widget>[
                     const SizedBox(height: 16),
-                    Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: CourierTheme.warning.withValues(alpha: 0.12),
-                        border:
-                            Border.all(color: CourierTheme.warning, width: 2),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        strings.consentDeclineExplain,
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w600,
-                          color: CourierTheme.warning,
-                        ),
-                      ),
+                    InfoBanner(
+                      tone: CourierTheme.warning,
+                      icon: Icons.support_agent,
+                      text: strings.consentDeclineExplain,
                     ),
                   ],
                 ],
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.all(16),
+            _BottomBar(
               child: Column(
                 children: <Widget>[
                   BigActionButton(
@@ -136,20 +138,52 @@ class _ConsentPoint extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Icon(icon, size: 30, color: tone),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Text(
-              text,
-              style: Theme.of(context).textTheme.bodyMedium,
+      padding: const EdgeInsets.only(bottom: 10),
+      child: SectionCard(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            IconBadge(icon: icon, colour: tone, size: 46),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  text,
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// White bar pinned under the list, lifted by a soft upward shadow.
+class _BottomBar extends StatelessWidget {
+  const _BottomBar({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+      decoration: BoxDecoration(
+        color: CourierTheme.surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: CourierBrand.plum.withValues(alpha: 0.12),
+            blurRadius: 18,
+            offset: const Offset(0, -4),
           ),
         ],
       ),
+      child: child,
     );
   }
 }

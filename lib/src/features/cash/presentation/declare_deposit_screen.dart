@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/localization/locale_notifier.dart';
 import '../../../core/ui/big_action_button.dart';
+import '../../../core/ui/brand_widgets.dart';
 import '../../../core/ui/confirm_sheet.dart';
 import '../../../core/ui/courier_theme.dart';
 import '../../account/data/models/courier_statement.dart';
@@ -48,7 +49,7 @@ class _DeclareDepositScreenState extends ConsumerState<DeclareDepositScreen> {
     final statement = ref.watch(statementProvider).valueOrNull;
 
     return Scaffold(
-      appBar: AppBar(title: Text(strings.cashDeclareDeposit)),
+      appBar: brandAppBar(title: Text(strings.cashDeclareDeposit)),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(16),
@@ -116,7 +117,7 @@ class _DeclareDepositScreenState extends ConsumerState<DeclareDepositScreen> {
             const SizedBox(height: 8),
             if (_photo != null) ...<Widget>[
               ClipRRect(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(CourierTheme.radius),
                 child: buildProofImage(
                   _photo!,
                   height: 180,
@@ -234,19 +235,19 @@ class _MethodTile extends StatelessWidget {
     return Expanded(
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(CourierTheme.radius),
         child: Container(
           constraints: const BoxConstraints(minHeight: 84),
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: selected
                 ? CourierTheme.brand.withValues(alpha: 0.12)
-                : CourierTheme.surfaceMuted,
+                : CourierTheme.surface,
             border: Border.all(
               color: selected ? CourierTheme.brand : CourierTheme.border,
               width: selected ? 3 : 2,
             ),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(CourierTheme.radius),
           ),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,

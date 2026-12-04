@@ -7,6 +7,7 @@ import '../../../core/localization/app_strings.dart';
 import '../../../core/localization/locale_notifier.dart';
 import '../../../core/offline/action_dispatcher.dart';
 import '../../../core/ui/big_action_button.dart';
+import '../../../core/ui/brand_widgets.dart';
 import '../../../core/ui/confirm_sheet.dart';
 import '../../../core/ui/courier_theme.dart';
 import '../../../core/ui/status_views.dart';
@@ -41,13 +42,13 @@ class _StopDetailScreenState extends ConsumerState<StopDetailScreen> {
 
     if (stop == null) {
       return Scaffold(
-        appBar: AppBar(title: Text(strings.stopTitle)),
+        appBar: brandAppBar(title: Text(strings.stopTitle)),
         body: EmptyView(title: strings.runEmpty, hint: strings.runEmptyHint),
       );
     }
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: brandAppBar(
         title: Text(stop.label, textDirection: TextDirection.ltr),
       ),
       body: Column(
@@ -55,102 +56,161 @@ class _StopDetailScreenState extends ConsumerState<StopDetailScreen> {
           const SyncStatusBar(),
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(14, 14, 14, 24),
               children: <Widget>[
-                Text(
-                  stop.customerName,
-                  style: Theme.of(context).textTheme.headlineMedium,
+                // Who, and how to reach them.
+                SectionCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      Text(
+                        stop.customerName,
+                        style: Theme.of(context).textTheme.headlineMedium,
+                      ),
+                      if (stop.hasFailed) ...<Widget>[
+                        const SizedBox(height: 10),
+                        _Banner(
+                          colour: CourierTheme.warning,
+                          icon: Icons.replay,
+                          text: strings.stopAttempt(stop.attemptNo),
+                        ),
+                      ],
+                      if (stop.isDelivered) ...<Widget>[
+                        const SizedBox(height: 10),
+                        _Banner(
+                          colour: CourierTheme.success,
+                          icon: Icons.check_circle,
+                          text: strings.stopAlreadyDelivered,
+                        ),
+                      ] else if (stop.hasArrived) ...<Widget>[
+                        const SizedBox(height: 10),
+                        _Banner(
+                          colour: CourierTheme.info,
+                          icon: Icons.location_on,
+                          text: strings.stopAlreadyArrived,
+                        ),
+                      ],
+                      const SizedBox(height: 14),
+                      _ContactRow(stop: stop),
+                    ],
+                  ),
                 ),
-                if (stop.hasFailed) ...<Widget>[
-                  const SizedBox(height: 8),
-                  _Banner(
-                    colour: CourierTheme.warning,
-                    icon: Icons.replay,
-                    text: strings.stopAttempt(stop.attemptNo),
-                  ),
-                ],
-                if (stop.isDelivered) ...<Widget>[
-                  const SizedBox(height: 8),
-                  _Banner(
-                    colour: CourierTheme.success,
-                    icon: Icons.check_circle,
-                    text: strings.stopAlreadyDelivered,
-                  ),
-                ] else if (stop.hasArrived) ...<Widget>[
-                  const SizedBox(height: 8),
-                  _Banner(
-                    colour: CourierTheme.info,
-                    icon: Icons.location_on,
-                    text: strings.stopAlreadyArrived,
-                  ),
-                ],
-                const SizedBox(height: 16),
-                _ContactRow(stop: stop),
-                const SizedBox(height: 20),
+                const SizedBox(height: 12),
+                // Where.
                 if (stop.hasPin)
-                  StopMap(latitude: stop.latitude!, longitude: stop.longitude!)
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(CourierTheme.radius),
+                      boxShadow: CourierTheme.softShadow(),
+                    ),
+                    child: StopMap(
+                      latitude: stop.latitude!,
+                      longitude: stop.longitude!,
+                    ),
+                  )
                 else
                   _Banner(
                     colour: CourierTheme.warning,
                     icon: Icons.location_off,
                     text: strings.stopNoPin,
                   ),
+                if (stop.addressText != null ||
+                    (stop.landmark != null && stop.landmark!.isNotEmpty)) ...<Widget>[
+                  const SizedBox(height: 12),
+                  SectionCard(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        if (stop.addressText != null)
+                          LabelledValue(
+                            label: strings.stopAddress,
+                            value: stop.addressText!,
+                            icon: Icons.place_outlined,
+                          ),
+                        if (stop.landmark != null && stop.landmark!.isNotEmpty)
+                          LabelledValue(
+                            label: strings.stopLandmark,
+                            value: stop.landmark!,
+                            icon: Icons.storefront_outlined,
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 12),
-                if (stop.addressText != null)
-                  LabelledValue(
-                    label: strings.stopAddress,
-                    value: stop.addressText!,
-                  ),
-                if (stop.landmark != null && stop.landmark!.isNotEmpty)
-                  LabelledValue(
-                    label: strings.stopLandmark,
-                    value: stop.landmark!,
-                  ),
-                const Divider(height: 28),
-                LabelledValue(
+                // What to collect — the figure a courier must not get wrong.
+                _AmountPanel(
                   label: strings.stopAmountToCollect,
                   value: stop.isPaid
                       ? strings.stopPaid
                       : formatMoney(strings, stop.amountToCollect),
-                  emphasise: true,
-                  valueColor:
+                  colour:
                       stop.isPaid ? CourierTheme.success : CourierTheme.danger,
+                  icon: stop.isPaid ? Icons.verified : Icons.payments_outlined,
                 ),
                 if (stop.items.isNotEmpty) ...<Widget>[
-                  const Divider(height: 28),
-                  Text(
-                    strings.stopItems,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                  const SizedBox(height: 6),
-                  for (final item in stop.items)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: Row(
-                        children: <Widget>[
-                          Text(
-                            '${item.qty.toStringAsFixed(item.qty % 1 == 0 ? 0 : 2)}×',
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              item.description,
-                              style: Theme.of(context).textTheme.bodyMedium,
+                  const SizedBox(height: 12),
+                  SectionCard(
+                    title: strings.stopItems,
+                    icon: Icons.shopping_bag_outlined,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        for (final item in stop.items)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 5),
+                            child: Row(
+                              children: <Widget>[
+                                Container(
+                                  constraints:
+                                      const BoxConstraints(minWidth: 48),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: CourierBrand.blush,
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Text(
+                                    '${item.qty.toStringAsFixed(item.qty % 1 == 0 ? 0 : 2)}×',
+                                    textAlign: TextAlign.center,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleMedium
+                                        ?.copyWith(
+                                          color: CourierBrand.berryDeep,
+                                        ),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Text(
+                                    item.description,
+                                    style:
+                                        Theme.of(context).textTheme.bodyMedium,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                        ],
-                      ),
+                      ],
                     ),
-                ],
-                if (stop.notes != null && stop.notes!.trim().isNotEmpty) ...<Widget>[
-                  const Divider(height: 28),
-                  LabelledValue(
-                    label: strings.stopNotes,
-                    value: stop.notes!.trim(),
                   ),
                 ],
-                const SizedBox(height: 24),
+                if (stop.notes != null && stop.notes!.trim().isNotEmpty) ...<Widget>[
+                  const SizedBox(height: 12),
+                  InfoBanner(
+                    tone: CourierBrand.gold,
+                    icon: Icons.sticky_note_2_outlined,
+                    title: strings.stopNotes,
+                    text: stop.notes!.trim(),
+                  ),
+                ],
               ],
             ),
           ),
@@ -366,36 +426,75 @@ class _ActionBar extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
-    return Material(
-      color: CourierTheme.surfaceMuted,
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: CourierTheme.surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: CourierBrand.plum.withValues(alpha: 0.14),
+            blurRadius: 18,
+            offset: const Offset(0, -4),
+          ),
+        ],
+      ),
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
           child: Column(
             children: <Widget>[
               // The leg comes first because it happens first: the courier taps
-              // it when they set off, and Arrived when they get there.
-              if (!stop.isLegOpen)
-                BigActionButton(
-                  label: strings.stopStartDelivery,
-                  icon: Icons.navigation_outlined,
-                  color: CourierTheme.info,
-                  busy: busy,
-                  onPressed: onStartLeg,
+              // it when they set off, and Arrived when they get there. While
+              // both are still to do they share one row, which keeps the stop's
+              // details visible above the bar on a small screen.
+              if (!stop.isLegOpen && !stop.hasArrived)
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: BigActionButton(
+                        label: strings.stopStartDelivery,
+                        icon: Icons.navigation_outlined,
+                        color: CourierTheme.info,
+                        busy: busy,
+                        onPressed: onStartLeg,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: BigActionButton(
+                        label: strings.stopArrived,
+                        icon: Icons.location_on,
+                        color: CourierTheme.info,
+                        busy: busy,
+                        onPressed: onArrived,
+                      ),
+                    ),
+                  ],
                 )
-              else
-                _SharingBanner(busy: busy, onStopSharing: onStopSharing),
+              else ...<Widget>[
+                if (!stop.isLegOpen)
+                  BigActionButton(
+                    label: strings.stopStartDelivery,
+                    icon: Icons.navigation_outlined,
+                    color: CourierTheme.info,
+                    busy: busy,
+                    onPressed: onStartLeg,
+                  )
+                else
+                  _SharingBanner(busy: busy, onStopSharing: onStopSharing),
+                if (!stop.hasArrived) ...<Widget>[
+                  const SizedBox(height: 10),
+                  BigActionButton(
+                    label: strings.stopArrived,
+                    icon: Icons.location_on,
+                    color: CourierTheme.info,
+                    busy: busy,
+                    onPressed: onArrived,
+                  ),
+                ],
+              ],
               const SizedBox(height: 10),
-              if (!stop.hasArrived)
-                BigActionButton(
-                  label: strings.stopArrived,
-                  icon: Icons.location_on,
-                  color: CourierTheme.info,
-                  busy: busy,
-                  onPressed: onArrived,
-                ),
-              if (!stop.hasArrived) const SizedBox(height: 10),
               BigActionButton(
                 label: strings.stopDelivered,
                 icon: Icons.check_circle_outline,
@@ -410,6 +509,7 @@ class _ActionBar extends StatelessWidget {
                 label: Text(strings.stopFailed),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: CourierTheme.danger,
+                  backgroundColor: CourierTheme.danger.withValues(alpha: 0.05),
                   side: const BorderSide(color: CourierTheme.danger, width: 2),
                 ),
               ),
@@ -434,25 +534,43 @@ class _Banner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return InfoBanner(tone: colour, icon: icon, text: text);
+  }
+}
+
+/// The amount to collect (or "Paid"), as a tinted panel with the figure large.
+class _AmountPanel extends StatelessWidget {
+  const _AmountPanel({
+    required this.label,
+    required this.value,
+    required this.colour,
+    required this.icon,
+  });
+
+  final String label;
+  final String value;
+  final Color colour;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: colour.withValues(alpha: 0.12),
-        border: Border.all(color: colour, width: 2),
-        borderRadius: BorderRadius.circular(12),
+        color: colour.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(CourierTheme.radius),
+        border: Border.all(color: colour.withValues(alpha: 0.5), width: 1.5),
       ),
       child: Row(
         children: <Widget>[
-          Icon(icon, color: colour, size: 28),
-          const SizedBox(width: 12),
+          IconBadge(icon: icon, colour: colour, size: 52, filled: true),
+          const SizedBox(width: 14),
           Expanded(
-            child: Text(
-              text,
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: colour,
-              ),
+            child: LabelledValue(
+              label: label,
+              value: value,
+              emphasise: true,
+              valueColor: colour,
             ),
           ),
         ],
@@ -460,7 +578,6 @@ class _Banner extends StatelessWidget {
     );
   }
 }
-
 
 /// Shown in place of "Start delivery" while this stop's leg is open.
 ///
@@ -478,21 +595,30 @@ class _SharingBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = context.s;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      padding: const EdgeInsetsDirectional.fromSTEB(12, 6, 6, 6),
       decoration: BoxDecoration(
-        color: CourierTheme.info.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: CourierTheme.info, width: 2),
+        color: CourierTheme.info.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(CourierTheme.radius),
+        border: Border.all(
+          color: CourierTheme.info.withValues(alpha: 0.55),
+          width: 1.5,
+        ),
       ),
       child: Row(
         children: <Widget>[
-          const Icon(Icons.podcasts, color: CourierTheme.info, size: 26),
+          const IconBadge(
+            icon: Icons.podcasts,
+            colour: CourierTheme.info,
+            size: 40,
+            filled: true,
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
               strings.stopSharingLive,
               style: const TextStyle(
-                fontWeight: FontWeight.w600,
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
                 color: CourierTheme.info,
               ),
             ),
