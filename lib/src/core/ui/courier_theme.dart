@@ -1,4 +1,3 @@
-import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 
 /// Jarz brand tokens, the same values as the POS app's `PosBrand` and the
@@ -134,13 +133,14 @@ abstract final class CourierTheme {
 
     return base.copyWith(
       textTheme: _textTheme(base.textTheme),
-      // A short fade + slide everywhere except iOS, which keeps its native
-      // swipe-back. Nothing blurred or scaled per frame.
+      // A short fade + slide everywhere except iOS/macOS, which are left out so
+      // PageTransitionsTheme falls back to its native Cupertino swipe-back.
+      // (Naming CupertinoPageTransitionsBuilder here breaks one of the two
+      // Flutter versions in use: CI's 3.35 exports it from material, 3.44 only
+      // from cupertino.) Nothing blurred or scaled per frame.
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: <TargetPlatform, PageTransitionsBuilder>{
           TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
-          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
-          TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
           TargetPlatform.windows: FadeForwardsPageTransitionsBuilder(),
           TargetPlatform.linux: FadeForwardsPageTransitionsBuilder(),
           TargetPlatform.fuchsia: FadeForwardsPageTransitionsBuilder(),
