@@ -48,6 +48,7 @@ if (-not $SshKeyPath) {
 $remoteRoot = '/home/ubuntu/courier-web'
 $remoteWebDir = "$remoteRoot/web"
 $remoteMetaPath = "$remoteWebDir/release-metadata.json"
+$remoteStoreDir = "$remoteRoot/downloads"
 $localComposeDir = Join-Path $PSScriptRoot 'courier-web'
 
 if (-not (Test-Path $SshKeyPath)) {
@@ -220,6 +221,28 @@ if ($indexHtml -notmatch '<base href="/courier/">') {
     throw 'index.html was not rewritten to base href /courier/'
 }
 
+# ── Staging branding ─────────────────────────────────────────────────────────
+# One web/ source tree serves both environments, and web/ carries the production
+# art. A staging build gets the STG-badged icons and " STG" names so an installed
+# staging PWA cannot be mistaken for the real one. Only icons/manifest/title are
+# touched; main.dart.js (hashed below) is not.
+if ($Environment -eq 'staging') {
+    Write-Step 'Applying staging branding (STG icons, manifest and title)'
+    $stgIcons = Join-Path $localComposeDir 'staging-icons'
+    Copy-Item -Path (Join-Path $stgIcons 'favicon.png') -Destination (Join-Path $buildDir 'favicon.png') -Force
+    foreach ($icon in @('Icon-192.png', 'Icon-512.png', 'Icon-maskable-192.png', 'Icon-maskable-512.png')) {
+        Copy-Item -Path (Join-Path $stgIcons $icon) -Destination (Join-Path $buildDir "icons\$icon") -Force
+    }
+    $manifestPath = Join-Path $buildDir 'manifest.json'
+    $manifestText = [System.IO.File]::ReadAllText($manifestPath)
+    $manifestText = $manifestText.Replace('"name": "Jarz Courier"', '"name": "Jarz Courier STG"').Replace('"short_name": "Jarz Courier"', '"short_name": "Courier STG"')
+    [System.IO.File]::WriteAllText($manifestPath, $manifestText, (New-Object System.Text.UTF8Encoding($false)))
+    $indexPath = Join-Path $buildDir 'index.html'
+    $indexText = [System.IO.File]::ReadAllText($indexPath)
+    $indexText = $indexText.Replace('<title>Jarz Courier</title>', '<title>Jarz Courier STG</title>').Replace('content="Jarz Courier"', 'content="Courier STG"')
+    [System.IO.File]::WriteAllText($indexPath, $indexText, (New-Object System.Text.UTF8Encoding($false)))
+}
+
 $mainHash = (Get-FileHash -Path $mainJs -Algorithm SHA256).Hash.ToLower()
 
 @{
@@ -244,6 +267,12 @@ foreach ($f in @('nginx.conf', 'Dockerfile', 'docker-compose.yml')) {
         (Join-Path $localComposeDir $f), "${sshTarget}:$remoteRoot/$f"
     )
 }
+
+# The APK download store (/courier/download/, written by publish_courier_apk.ps1)
+# lives OUTSIDE web/ so the `rm -rf web` above cannot wipe it. Mirror it into the
+# fresh web/download before the image is rebuilt, or this deploy would take the
+# download page and the APK offline.
+Invoke-Remote "if [ -d $remoteStoreDir ]; then mkdir -p $remoteWebDir/download && cp -a $remoteStoreDir/. $remoteWebDir/download/; fi"
 
 # One compose file, two environments: the host comes from .env so the Traefik
 # rule cannot drift between servers.

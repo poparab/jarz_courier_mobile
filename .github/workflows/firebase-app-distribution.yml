@@ -80,6 +80,63 @@ jobs:
             --flavor ${{ inputs.environment }} \
             --dart-define=ENV=${{ inputs.environment }}
 
+      - name: Collect release APK and metadata
+        # The same APK that goes to Firebase is kept as a CI artifact so
+        # scripts/publish_courier_apk.ps1 can publish it to /courier/download/
+        # without a rebuild (what is served is what was distributed).
+        id: release
+        run: |
+          set -euo pipefail
+          ENVN="${{ inputs.environment }}"
+          FULL=$(grep -E '^version:' pubspec.yaml | head -1 | awk '{print $2}' | tr -d '[:space:]')
+          VERSION="${FULL%%+*}"
+          BUILD="${FULL##*+}"
+          SHA="${GITHUB_SHA}"
+          SHORT="${SHA:0:7}"
+          SRC="build/app/outputs/flutter-apk/app-${ENVN}-release.apk"
+          OUT="release-out"
+          mkdir -p "$OUT"
+          APK="jarz-courier-${ENVN}-v${FULL}-${SHORT}.apk"
+          cp "$SRC" "$OUT/$APK"
+          SHA256=$(sha256sum "$OUT/$APK" | cut -d' ' -f1)
+          SIZE=$(stat -c%s "$OUT/$APK")
+          BUILT_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          python3 - "$OUT/release-metadata.json" "$ENVN" "$VERSION" "$BUILD" "$SHA" "$SHORT" "$BUILT_AT" "$SHA256" "$SIZE" "$APK" <<'PY'
+          import json, sys
+          out, env, version, build, sha, short, built_at, sha256, size, apk = sys.argv[1:]
+          json.dump({
+              "app": "jarz-courier",
+              "environment": env,
+              "version": version,
+              "build_number": build,
+              "commit": sha,
+              "source": {"sha": sha, "short_sha": short},
+              "built_at": built_at,
+              "sha256": sha256,
+              "size_bytes": int(size),
+              "apk_file": apk,
+          }, open(out, "w"), indent=2)
+          PY
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "apk=${APK}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload release APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: courier-${{ inputs.environment }}-release-v${{ steps.release.outputs.version }}
+          path: release-out/${{ steps.release.outputs.apk }}
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload release metadata artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: courier-${{ inputs.environment }}-release-metadata-v${{ steps.release.outputs.version }}
+          path: release-out/release-metadata.json
+          retention-days: 14
+          if-no-files-found: error
+
       - name: Assert background location was not introduced
         # The whole distribution model depends on this staying absent: the app
         # starts its foreground service from the foreground, so it never needs
