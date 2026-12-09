@@ -4,16 +4,22 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/ui/big_action_button.dart';
 import '../../../../core/ui/courier_theme.dart';
+import '../../../pod/data/pod_capture_service.dart';
+import '../../../pod/presentation/widgets/proof_image.dart';
 import '../../data/models/run_stop.dart';
 import '../../state/run_notifier.dart';
 
 /// What the courier picked when a delivery failed.
 class FailureSelection {
-  const FailureSelection({required this.reasonName, this.notes});
+  const FailureSelection({required this.reasonName, this.notes, this.photo});
 
   /// A `Delivery Failure Reason` **name**, resolved server-side.
   final String reasonName;
   final String? notes;
+
+  /// Camera photo of the failed attempt; always present when the server
+  /// requires one, optional otherwise.
+  final CapturedFile? photo;
 }
 
 /// Reason picker for a failed delivery.
@@ -26,7 +32,14 @@ class FailureSelection {
 ///
 /// Each reason is a full-width row, not a radio list: this is chosen once, at a
 /// door, under time pressure.
-Future<FailureSelection?> showFailureReasonSheet(BuildContext context) {
+///
+/// When [requirePhoto] is true (server setting `require_failed_photo`) Submit
+/// stays disabled until the courier has taken a photo with the camera. There is
+/// no gallery path: the capture service only opens the camera.
+Future<FailureSelection?> showFailureReasonSheet(
+  BuildContext context, {
+  bool requirePhoto = false,
+}) {
   return showModalBottomSheet<FailureSelection>(
     context: context,
     isScrollControlled: true,
@@ -34,12 +47,14 @@ Future<FailureSelection?> showFailureReasonSheet(BuildContext context) {
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
-    builder: (_) => const _FailureReasonSheet(),
+    builder: (_) => _FailureReasonSheet(requirePhoto: requirePhoto),
   );
 }
 
 class _FailureReasonSheet extends ConsumerStatefulWidget {
-  const _FailureReasonSheet();
+  const _FailureReasonSheet({required this.requirePhoto});
+
+  final bool requirePhoto;
 
   @override
   ConsumerState<_FailureReasonSheet> createState() =>
@@ -49,6 +64,22 @@ class _FailureReasonSheet extends ConsumerStatefulWidget {
 class _FailureReasonSheetState extends ConsumerState<_FailureReasonSheet> {
   final _notesController = TextEditingController();
   FailureReason? _selected;
+  CapturedFile? _photo;
+
+  Future<void> _takePhoto() async {
+    final captured = await ref.read(podCaptureServiceProvider).capturePhoto();
+    if (!mounted) return;
+    if (captured == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.s.podCameraUnavailable)),
+      );
+      return;
+    }
+    setState(() => _photo = captured);
+  }
+
+  bool get _canSubmit =>
+      _selected != null && (!widget.requirePhoto || _photo != null);
 
   @override
   void dispose() {
@@ -132,12 +163,57 @@ class _FailureReasonSheetState extends ConsumerState<_FailureReasonSheet> {
                     '${strings.failureNotesLabel} (${strings.commonOptional})',
               ),
             ),
+            const SizedBox(height: 12),
+            Text(
+              widget.requirePhoto
+                  ? strings.failedPhotoSection
+                  : '${strings.failedPhotoSection} (${strings.commonOptional})',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 8),
+            if (_photo != null) ...<Widget>[
+              ClipRRect(
+                borderRadius: BorderRadius.circular(CourierTheme.radius),
+                child: buildProofImage(
+                  _photo!,
+                  height: 110,
+                  fallback: const SizedBox(
+                    height: 110,
+                    child: Center(child: Icon(Icons.broken_image, size: 40)),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
+            OutlinedButton.icon(
+              key: const ValueKey<String>('failedPhotoButton'),
+              onPressed: _takePhoto,
+              icon: const Icon(Icons.photo_camera, size: 28),
+              label: Text(
+                _photo == null
+                    ? strings.failedPhotoTake
+                    : strings.failedPhotoRetake,
+              ),
+            ),
+            if (widget.requirePhoto && _photo == null) ...<Widget>[
+              const SizedBox(height: 6),
+              Text(
+                strings.failedPhotoRequired,
+                key: const ValueKey<String>('failedPhotoRequiredHint'),
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: CourierTheme.danger,
+                ),
+              ),
+            ],
             const SizedBox(height: 20),
             BigActionButton(
+              key: const ValueKey<String>('failureSubmitButton'),
               label: strings.failureSubmit,
               icon: Icons.report_problem_outlined,
               color: CourierTheme.danger,
-              onPressed: _selected == null ? null : _submit,
+              onPressed: _canSubmit ? _submit : null,
             ),
           ],
         ),
@@ -147,11 +223,12 @@ class _FailureReasonSheetState extends ConsumerState<_FailureReasonSheet> {
 
   void _submit() {
     final selected = _selected;
-    if (selected == null) return;
+    if (selected == null || !_canSubmit) return;
     Navigator.of(context).pop(
       FailureSelection(
         reasonName: selected.name,
         notes: _notesController.text.trim(),
+        photo: _photo,
       ),
     );
   }

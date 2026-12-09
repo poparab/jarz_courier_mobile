@@ -40,10 +40,14 @@ class QueueSnapshot {
 /// a dropped connection has no verdict to report.
 @immutable
 class SendAttempt {
-  const SendAttempt({required this.landed, this.failure});
+  const SendAttempt({required this.landed, this.failure, this.response});
 
   final bool landed;
   final ApiFailure? failure;
+
+  /// The server's unwrapped answer when [landed]; lets a caller read fields such
+  /// as `location_report` off the `mark_delivered` response.
+  final Map<String, dynamic>? response;
 }
 
 /// The replay sweeper.
@@ -159,12 +163,12 @@ class OfflineSyncService {
     required bool parkActionable,
   }) async {
     try {
-      await _transport.send(action);
+      final response = await _transport.send(action);
       await _queue.markProcessed(action.id);
       if (kDebugMode) {
         debugPrint('SYNC: ${action.kind.wireName} ${action.id} landed');
       }
-      return const SendAttempt(landed: true);
+      return SendAttempt(landed: true, response: response);
     } on ApiFailure catch (failure) {
       if (!parkActionable && failure.isActionableRefusal) {
         return SendAttempt(landed: false, failure: failure);

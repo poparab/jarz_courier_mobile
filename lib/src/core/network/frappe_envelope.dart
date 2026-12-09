@@ -45,6 +45,10 @@ class ApiFailure implements Exception {
   static const String locationMismatch = 'CourierLocationMismatch';
   static const String mockLocation = 'CourierMockLocation';
 
+  /// `mark_failed` refused because the server requires a "Failed Attempt" photo
+  /// and none has landed for this invoice.
+  static const String failedPhotoRequired = 'FailedDeliveryPhotoRequired';
+
   /// Refusals that a screen can turn into a specific instruction. Anything else
   /// keeps the old behaviour (a 4xx parks as an error in the queue).
   static const Set<String> actionableExcTypes = <String>{
@@ -55,6 +59,7 @@ class ApiFailure implements Exception {
     tooFar,
     locationMismatch,
     mockLocation,
+    failedPhotoRequired,
   };
 
   /// A 4xx is the caller's fault and will never succeed on replay; a 5xx or a

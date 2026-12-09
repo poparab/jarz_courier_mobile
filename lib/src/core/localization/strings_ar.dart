@@ -378,6 +378,42 @@ class ArabicStrings extends AppStrings {
   String get gateLocationSent => 'الموقع اتبعت';
 
   @override
+  String pinFarQuestion(int metres) =>
+      'إنت بعيد حوالي $metres متر عن الموقع المسجّل. هل العميل في مكان تاني؟';
+
+  @override
+  String get pinFarYes => 'العميل هنا — احفظ المكان ده';
+
+  @override
+  String get pinFarNo => 'لأ، سلّم وخلاص';
+
+  @override
+  String get pinWrongLink => 'موقع العميل غلط؟';
+
+  @override
+  String get pinWrongFlagged => 'اتبلّغ عن الموقع للمراجعة';
+
+  @override
+  String get pinNoFixNote =>
+      'التسليم اتسجّل، بس معرفناش نحفظ المكان — مفيش إشارة GPS واضحة.';
+
+  @override
+  String get failedPhotoSection => 'صورة للباب أو الشحنة';
+
+  @override
+  String get failedPhotoRequired => 'لازم صورة عشان تسجّل';
+
+  @override
+  String get failedPhotoTake => 'صوّر';
+
+  @override
+  String get failedPhotoRetake => 'صوّر تاني';
+
+  @override
+  String get failedPhotoRefused =>
+      'لازم صورة للأوردر اللي مانفعش. صوّر وسجّل تاني.';
+
+  @override
   String get gateLocationNotUploaded => 'جبنا موقعك بس معرفناش نبعته. شوف الإشارة.';
 
   @override

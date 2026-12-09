@@ -52,6 +52,7 @@ class RunStop {
     this.attemptNo = 0,
     this.failureReason,
     this.deliveryCodeRequired,
+    this.pinSource,
   });
 
   /// Sales Invoice `name`. The id every API call is keyed on.
@@ -116,6 +117,10 @@ class RunStop {
   /// turns out to be needed, so an old server can never lock a courier out.
   final bool? deliveryCodeRequired;
 
+  /// `custom_geo_source` of the saved pin (`customer_pin`, `pos_link`, …). Null
+  /// from an older server.
+  final String? pinSource;
+
   bool get hasPin => latitude != null && longitude != null;
   bool get hasArrived => arrivedAt != null;
   bool get isDelivered => deliveredAt != null;
@@ -149,8 +154,10 @@ class RunStop {
       phone: json['phone']?.toString() ?? json['mobile_no']?.toString(),
       addressText: json['address_text']?.toString() ?? json['address']?.toString(),
       landmark: json['landmark']?.toString(),
-      latitude: _nullableNumber(json['latitude']),
-      longitude: _nullableNumber(json['longitude']),
+      latitude: _nullableNumber(json['latitude'] ??
+          (json['address'] is Map ? (json['address'] as Map)['latitude'] : null)),
+      longitude: _nullableNumber(json['longitude'] ??
+          (json['address'] is Map ? (json['address'] as Map)['longitude'] : null)),
       amountToCollect:
           _number(json['amount_to_collect'] ?? json['outstanding_amount']),
       isPaid: json['is_paid'] == true || json['is_paid'] == 1,
@@ -167,6 +174,12 @@ class RunStop {
       legEndedAt: _date(json['leg_ended_at']),
       attemptNo: _int(json['attempt_no'] ?? json['custom_delivery_attempt_no']),
       failureReason: json['failure_reason']?.toString(),
+      pinSource: json['pin_source']?.toString() ??
+          (json['address'] is Map
+              ? ((json['address'] as Map)['pin_source'] ??
+                      (json['address'] as Map)['geo_source'])
+                  ?.toString()
+              : null),
       deliveryCodeRequired: switch (json['delivery_code_required']) {
         true || 1 => true,
         false || 0 => false,
@@ -198,6 +211,7 @@ class RunStop {
         if (failureReason != null) 'failure_reason': failureReason,
         if (deliveryCodeRequired != null)
           'delivery_code_required': deliveryCodeRequired,
+        if (pinSource != null) 'pin_source': pinSource,
       };
 
   /// Local echo of a transition, so the card updates the instant the courier taps
@@ -247,6 +261,7 @@ class RunStop {
       attemptNo: attemptNo ?? this.attemptNo,
       failureReason: failureReason ?? this.failureReason,
       deliveryCodeRequired: deliveryCodeRequired,
+      pinSource: pinSource,
     );
   }
 

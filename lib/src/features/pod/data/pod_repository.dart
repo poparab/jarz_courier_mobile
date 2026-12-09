@@ -7,11 +7,15 @@ import '../../tracking/data/models/location_ping.dart';
 import 'captured_file.dart';
 
 /// Which kind of evidence a proof carries. Mirrors
-/// `Delivery Proof.proof_type` (`Photo` / `Signature` / `OTP`).
+/// `Delivery Proof.proof_type` (`Photo` / `Signature` / `OTP` / `Failed Attempt`).
 enum ProofType {
   photo('Photo'),
   signature('Signature'),
-  otp('OTP');
+  otp('OTP'),
+
+  /// A failed delivery's photo. Never evidence that anything was delivered —
+  /// the server ignores it everywhere a delivery proof is read.
+  failedAttempt('Failed Attempt');
 
   const ProofType(this.wireName);
 

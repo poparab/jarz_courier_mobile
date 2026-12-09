@@ -7,6 +7,7 @@ import '../../tracking/data/foreground_location.dart';
 import '../../tracking/data/models/location_ping.dart';
 import '../../tracking/data/tracking_diagnostics.dart';
 import '../data/models/action_gate.dart';
+import '../data/models/run_settings.dart';
 import '../data/models/run_stop.dart';
 import '../data/run_repository.dart';
 
@@ -148,6 +149,7 @@ class RunNotifier extends AsyncNotifier<List<RunStop>> {
     double? collectedAmount,
     String? recipientName,
     String? deliveryCode,
+    bool customerLocationDiffers = false,
   }) async {
     final stop = stopById(invoiceId);
     if (stop == null) return null;
@@ -159,6 +161,7 @@ class RunNotifier extends AsyncNotifier<List<RunStop>> {
       collectedAmount: collectedAmount,
       recipientName: recipientName,
       deliveryCode: deliveryCode,
+      customerLocationDiffers: customerLocationDiffers,
       label: stop.label,
     );
 
@@ -173,6 +176,12 @@ class RunNotifier extends AsyncNotifier<List<RunStop>> {
     return result;
   }
 }
+
+/// Pin-feedback / failed-photo settings, with safe defaults.
+final runSettingsProvider = Provider<RunSettings>((ref) {
+  ref.watch(runProvider);
+  return ref.watch(runRepositoryProvider).lastSettings;
+});
 
 /// The server's location-gate settings, as of the last run fetch.
 ///

@@ -5,12 +5,15 @@ import 'package:go_router/go_router.dart';
 import '../../../core/constants/app_routes.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/localization/locale_notifier.dart';
+import '../../../core/network/frappe_envelope.dart';
 import '../../../core/offline/action_dispatcher.dart';
 import '../../../core/ui/big_action_button.dart';
 import '../../../core/ui/brand_widgets.dart';
 import '../../../core/ui/confirm_sheet.dart';
 import '../../../core/ui/courier_theme.dart';
 import '../../../core/ui/status_views.dart';
+import '../../pod/data/pod_repository.dart';
+import '../../tracking/data/foreground_location.dart';
 import '../data/contact_launcher.dart';
 import '../data/models/run_stop.dart';
 import '../state/run_notifier.dart';
@@ -280,7 +283,11 @@ class _StopDetailScreenState extends ConsumerState<StopDetailScreen> {
 
   Future<void> _markFailed(RunStop stop) async {
     final strings = context.s;
-    final selection = await showFailureReasonSheet(context);
+    final requirePhoto = ref.read(runSettingsProvider).requireFailedPhoto;
+    final selection = await showFailureReasonSheet(
+      context,
+      requirePhoto: requirePhoto,
+    );
     if (selection == null || !mounted) return;
 
     final confirmed = await confirmAction(
@@ -292,6 +299,30 @@ class _StopDetailScreenState extends ConsumerState<StopDetailScreen> {
     if (!confirmed || !mounted) return;
 
     setState(() => _busy = true);
+
+    // The photo is queued BEFORE mark_failed: the queue is FIFO by creation time
+    // and the dispatcher attempts each send immediately, so when there is signal
+    // the proof has landed by the time the server checks for it. Done once,
+    // outside the gate-retry loop, so a refused-then-retried failure never
+    // uploads the photo twice.
+    final photo = selection.photo;
+    if (photo != null) {
+      final fix = await ref.read(foregroundLocationServiceProvider).capture();
+      await ref.read(podRepositoryProvider).uploadProof(
+            invoiceId: stop.invoiceId,
+            requestId: ref.read(actionDispatcherProvider).newRequestId(),
+            proofType: ProofType.failedAttempt,
+            capturedAt: DateTime.now(),
+            file: photo,
+            notes: selection.notes?.isNotEmpty == true
+                ? '${selection.reasonName}: ${selection.notes}'
+                : selection.reasonName,
+            fix: fix,
+            label: stop.label,
+          );
+      if (!mounted) return;
+    }
+
     final result = await runWithGateHandling(
       context,
       () => ref.read(runProvider.notifier).markFailed(
@@ -304,7 +335,17 @@ class _StopDetailScreenState extends ConsumerState<StopDetailScreen> {
     setState(() => _busy = false);
     // Still refused: the courier closed the explanation. The failure was not
     // recorded, so stay on the stop rather than walking away from it.
-    if (result != null && result.refused) return;
+    if (result != null && result.refused) {
+      if (result.failure?.excType == ApiFailure.failedPhotoRequired) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(strings.failedPhotoRefused),
+            backgroundColor: CourierTheme.danger,
+          ),
+        );
+      }
+      return;
+    }
     _reportOutcome(result);
     if (mounted) context.pop();
   }

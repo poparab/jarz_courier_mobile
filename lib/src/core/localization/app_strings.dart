@@ -234,6 +234,21 @@ abstract class AppStrings {
   String get gateLocationUnavailable;
   String get gateLocationSent;
   String get gateLocationNotUploaded;
+
+  // Customer pin feedback (courier-pin-feedback)
+  String pinFarQuestion(int metres);
+  String get pinFarYes;
+  String get pinFarNo;
+  String get pinWrongLink;
+  String get pinWrongFlagged;
+  String get pinNoFixNote;
+
+  // Failed-delivery photo
+  String get failedPhotoSection;
+  String get failedPhotoRequired;
+  String get failedPhotoTake;
+  String get failedPhotoRetake;
+  String get failedPhotoRefused;
   String get gateRunBanner;
 
   // ── Cash ───────────────────────────────────────────────────────────────

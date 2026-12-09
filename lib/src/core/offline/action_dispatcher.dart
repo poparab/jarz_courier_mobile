@@ -21,13 +21,22 @@ import 'queued_action.dart';
 enum DispatchOutcome { sent, queued, refused }
 
 class DispatchResult {
-  const DispatchResult(this.outcome, this.action, {this.reason, this.failure});
+  const DispatchResult(
+    this.outcome,
+    this.action, {
+    this.reason,
+    this.failure,
+    this.response,
+  });
 
   final DispatchOutcome outcome;
   final QueuedAction action;
 
   /// The server's structured refusal, set only when [outcome] is `refused`.
   final ApiFailure? failure;
+
+  /// The server's answer when the call landed immediately; null when queued.
+  final Map<String, dynamic>? response;
 
   /// English server/transport reason, for the log and the health screen. Never
   /// rendered to the courier.
@@ -90,7 +99,11 @@ class ActionDispatcher {
 
     final attempt = await _sync.trySendNowDetailed(action);
     if (attempt.landed) {
-      return DispatchResult(DispatchOutcome.sent, action);
+      return DispatchResult(
+        DispatchOutcome.sent,
+        action,
+        response: attempt.response,
+      );
     }
 
     final failure = attempt.failure;

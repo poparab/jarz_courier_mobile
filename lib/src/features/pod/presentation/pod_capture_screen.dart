@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:signature/signature.dart';
 
 import '../../../core/constants/app_routes.dart';
+import '../../../core/geo/pin_distance.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/localization/locale_notifier.dart';
 import '../../../core/network/frappe_envelope.dart';
@@ -65,6 +66,13 @@ class _PodCaptureScreenState extends ConsumerState<PodCaptureScreen> {
   DeliveryFix? _fix;
   bool _capturingFix = true;
   bool _submitting = false;
+
+  /// "The customer is somewhere else" — set by the far-from-pin sheet or the
+  /// always-available link. Only ever a flag on mark_delivered; never blocks.
+  bool _customerLocationDiffers = false;
+
+  /// The far-from-pin question is asked once per screen, not on every retry.
+  bool _askedFarFromPin = false;
 
   /// The proof upload, kept so a refused delivery that is retried does not
   /// upload the photo a second time.
@@ -138,6 +146,11 @@ class _PodCaptureScreenState extends ConsumerState<PodCaptureScreen> {
                   fix: _fix,
                   capturing: _capturingFix,
                   onRetry: _captureFix,
+                ),
+                const SizedBox(height: 8),
+                _WrongLocationRow(
+                  flagged: _customerLocationDiffers,
+                  onFlag: () => setState(() => _customerLocationDiffers = true),
                 ),
                 const Divider(height: 28),
 
@@ -311,6 +324,26 @@ class _PodCaptureScreenState extends ConsumerState<PodCaptureScreen> {
       return;
     }
 
+    // Far from the saved pin? Ask once whether the customer is elsewhere. Never
+    // blocks: either answer continues with the delivery.
+    if (!_customerLocationDiffers && !_askedFarFromPin) {
+      _askedFarFromPin = true;
+      final stop = ref.read(stopProvider(widget.invoiceId));
+      final metres = farFromPinMetres(
+        pinLat: stop?.latitude,
+        pinLng: stop?.longitude,
+        fixLat: _fix?.latitude,
+        fixLng: _fix?.longitude,
+        thresholdM: ref.read(runSettingsProvider).farFromPinM,
+        fixIsMocked: _fix?.isMocked ?? false,
+      );
+      if (metres != null) {
+        final here = await showFarFromPinSheet(context, metres);
+        if (!mounted) return;
+        if (here == true) setState(() => _customerLocationDiffers = true);
+      }
+    }
+
     // The customer's delivery code comes first, before anything is uploaded: a
     // courier who dismisses the sheet has done nothing and can simply tap again.
     // Only asked for when the server said the stop needs it; an older server that
@@ -349,6 +382,7 @@ class _PodCaptureScreenState extends ConsumerState<PodCaptureScreen> {
                   double.tryParse(_collectedController.text.trim()),
               recipientName: _recipientController.text.trim(),
               deliveryCode: deliveryCode,
+              customerLocationDiffers: _customerLocationDiffers,
             );
       });
       if (!mounted) return;
@@ -391,11 +425,11 @@ class _PodCaptureScreenState extends ConsumerState<PodCaptureScreen> {
     setState(() => _submitting = false);
 
     final landed = podResult.sent && (deliveryResult?.sent ?? false);
+    final noFix = deliveryResult?.response?['location_report'] == 'no_fix';
+    final headline = landed ? strings.commonSent : strings.commonSavedWillSend;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(
-          landed ? strings.commonSent : strings.commonSavedWillSend,
-        ),
+        content: Text(noFix ? '$headline\n${strings.pinNoFixNote}' : headline),
         backgroundColor: landed ? CourierTheme.success : CourierTheme.info,
       ),
     );
@@ -578,4 +612,101 @@ class _Box extends StatelessWidget {
       ),
     );
   }
+}
+
+/// "Customer's location is wrong?" — the always-available way to raise the same
+/// flag the far-from-pin sheet does. Once set it turns into a confirmation chip.
+class _WrongLocationRow extends StatelessWidget {
+  const _WrongLocationRow({required this.flagged, required this.onFlag});
+
+  final bool flagged;
+  final VoidCallback onFlag;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = context.s;
+    if (flagged) {
+      return Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Chip(
+          key: const ValueKey<String>('pinFlaggedChip'),
+          avatar: const Icon(
+            Icons.wrong_location,
+            size: 20,
+            color: CourierTheme.success,
+          ),
+          label: Text(strings.pinWrongFlagged),
+          backgroundColor: CourierTheme.success.withValues(alpha: 0.10),
+          side: BorderSide(
+            color: CourierTheme.success.withValues(alpha: 0.55),
+          ),
+        ),
+      );
+    }
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: TextButton.icon(
+        key: const ValueKey<String>('pinWrongLink'),
+        onPressed: onFlag,
+        icon: const Icon(Icons.wrong_location, size: 20),
+        label: Text(strings.pinWrongLink),
+      ),
+    );
+  }
+}
+
+/// "You are about N m from the saved location. Is the customer at a different
+/// place?" Resolves true for "the customer is here", false for "just deliver",
+/// and null when dismissed — which the caller treats as "just deliver".
+Future<bool?> showFarFromPinSheet(BuildContext context, int metres) {
+  return showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (sheetContext) {
+      final strings = sheetContext.s;
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  const Icon(
+                    Icons.wrong_location,
+                    size: 34,
+                    color: CourierTheme.warning,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      strings.pinFarQuestion(metres),
+                      key: const ValueKey<String>('pinFarQuestion'),
+                      style: Theme.of(sheetContext).textTheme.titleMedium,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              BigActionButton(
+                key: const ValueKey<String>('pinFarYes'),
+                label: strings.pinFarYes,
+                icon: Icons.pin_drop,
+                color: CourierTheme.info,
+                onPressed: () => Navigator.of(sheetContext).pop(true),
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton(
+                key: const ValueKey<String>('pinFarNo'),
+                onPressed: () => Navigator.of(sheetContext).pop(false),
+                child: Text(strings.pinFarNo),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
 }

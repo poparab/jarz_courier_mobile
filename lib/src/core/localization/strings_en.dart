@@ -375,6 +375,42 @@ class EnglishStrings extends AppStrings {
   String get gateLocationSent => 'Location sent';
 
   @override
+  String pinFarQuestion(int metres) =>
+      'You are about $metres m from the saved location. Is the customer at a different place?';
+
+  @override
+  String get pinFarYes => 'The customer is here — save this spot';
+
+  @override
+  String get pinFarNo => 'No, just deliver';
+
+  @override
+  String get pinWrongLink => "Customer's location is wrong?";
+
+  @override
+  String get pinWrongFlagged => 'Location flagged for review';
+
+  @override
+  String get pinNoFixNote =>
+      'Delivered, but we could not save this spot — no clear GPS fix.';
+
+  @override
+  String get failedPhotoSection => 'Photo of the door or parcel';
+
+  @override
+  String get failedPhotoRequired => 'A photo is required to record this';
+
+  @override
+  String get failedPhotoTake => 'Take photo';
+
+  @override
+  String get failedPhotoRetake => 'Retake photo';
+
+  @override
+  String get failedPhotoRefused =>
+      'A photo is required for a failed delivery. Take one and record it again.';
+
+  @override
   String get gateLocationNotUploaded => 'Got your location but could not send it. Check your signal.';
 
   @override
