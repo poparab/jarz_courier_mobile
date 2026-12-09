@@ -3,7 +3,7 @@ description: "Jarz courier delivery app — run sheet, proof of delivery, cash a
 # Never publish: this is a private fleet app.
 publish_to: 'none'
 
-version: 1.1.0+2
+version: 1.2.0+3
 
 environment:
   sdk: ^3.8.1
