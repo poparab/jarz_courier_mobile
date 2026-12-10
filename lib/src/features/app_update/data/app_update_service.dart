@@ -87,6 +87,12 @@ class AppUpdateService {
       // Frappe wraps whitelisted return values in `message`.
       final payload = body['message'];
       if (payload is! Map) return AppUpdateRequirement.none;
+      // Only an answer about the courier app counts. A backend that predates
+      // per-app floors drops the unknown `app` argument and answers with the
+      // POS floor (no `app` key), which would block every courier build.
+      if ('${payload['app'] ?? ''}'.trim().toLowerCase() != kAppName) {
+        return AppUpdateRequirement.none;
+      }
       return AppUpdateRequirement.fromJson(Map<String, dynamic>.from(payload));
     } catch (error) {
       if (kDebugMode) debugPrint('App update check failed (ignored): $error');
