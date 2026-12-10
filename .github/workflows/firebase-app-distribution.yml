@@ -147,6 +147,22 @@ jobs:
               exit 1
             fi
           fi
+          # A patch needs a Shorebird release of this flavor to apply to; the first run of a
+          # flavor (or one after a plain-Flutter build) must be a full APK instead.
+          if [ "$release_type" = "shorebird_patch" ] && [ "$shorebird_ready" = "true" ]; then
+            releases="$(curl -fsS -H "Authorization: Bearer $SHOREBIRD_TOKEN" "https://api.shorebird.dev/api/v1/apps/$flavor_id/releases" 2>/dev/null \
+              | jq '[.. | objects | select(has("version"))] | length' 2>/dev/null || echo unknown)"
+            if [ "$releases" = "0" ] || [ "$releases" = "unknown" ] || [ -z "$releases" ]; then
+              if [ "$requested" = "auto" ]; then
+                release_type="full_apk"
+                note="No Shorebird release found for $flavor (releases=${releases:-none}): building a full APK (Shorebird release) instead of a patch."
+                echo "::warning title=Release type::$note"
+              else
+                echo "::error title=Release type::shorebird_patch requested but no Shorebird release exists for $flavor (releases=${releases:-none}). Dispatch full_apk first."
+                exit 1
+              fi
+            fi
+          fi
           if [ "$release_type" = "shorebird_patch" ] && [ "$classified" = "full_apk" ]; then
             echo "::warning title=Release type::A patch was requested, but this change touches ($reason). Shorebird will refuse it if those changes reach the native or asset layer; use full_apk then."
           fi
