@@ -351,6 +351,15 @@ abstract class AppStrings {
   String get settingsAppVersion;
   String get settingsDiagnostics;
 
+  // ── Forced update ──────────────────────────────────────────────────────
+  String get updateRequiredTitle;
+  String get updateRequiredBody;
+  String updateBuildLine(String current, String required);
+  String get updateDownloadButton;
+  String get updateRecheckButton;
+  String get updateOpenFailed;
+  String get updateInstallHint;
+
   // ── Relative time ──────────────────────────────────────────────────────
   String get timeJustNow;
   String timeMinutesAgo(int minutes);

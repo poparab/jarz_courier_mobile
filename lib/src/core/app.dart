@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../features/app_update/presentation/app_update_gate.dart';
 import '../features/auth/state/auth_notifier.dart';
 import '../features/push/data/push_service.dart';
 import '../features/run/state/run_notifier.dart';
@@ -50,7 +51,11 @@ class JarzCourierApp extends ConsumerWidget {
           // action buttons stop fitting. Many couriers run the system font at 1.3×.
           minScaleFactor: 1,
           maxScaleFactor: 1.4,
-          child: _AuthenticatedServices(child: child ?? const SizedBox.shrink()),
+          child: AppUpdateGate(
+            child: _AuthenticatedServices(
+              child: child ?? const SizedBox.shrink(),
+            ),
+          ),
         );
       },
     );

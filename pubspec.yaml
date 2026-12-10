@@ -3,7 +3,7 @@ description: "Jarz courier delivery app — run sheet, proof of delivery, cash a
 # Never publish: this is a private fleet app.
 publish_to: 'none'
 
-version: 1.2.0+3
+version: 1.3.0+4
 
 environment:
   sdk: ^3.8.1
@@ -82,8 +82,9 @@ dependencies:
   firebase_messaging: ^16.0.3
 
   # No shorebird_code_push: shorebird.yaml keeps auto_update on, so patches land
-  # on launch with no in-app API. The package is only needed to drive updates
-  # manually, which this app does not do.
+  # on launch (and apply on the next cold start) with no in-app API. The package
+  # is only needed to drive updates manually or to show a "restart to apply"
+  # prompt, which this app deliberately does not do.
 
 dev_dependencies:
   flutter_test:

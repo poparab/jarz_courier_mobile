@@ -6,6 +6,7 @@ import '../constants/timing_config.dart';
 import '../diagnostics/error_reporter.dart';
 import '../env/env.dart';
 import '../session/session_manager.dart';
+import 'app_identity_interceptor.dart';
 import 'cookie_manager.dart';
 
 /// Attaches the Frappe session and the multi-tenant site header, and clears a
@@ -145,6 +146,7 @@ final dioProvider = Provider<Dio>((ref) {
       frappeSite: frappeSiteName,
     ),
   );
+  dio.interceptors.add(AppIdentityInterceptor());
 
   if (kDebugMode) {
     dio.interceptors.add(
@@ -181,6 +183,7 @@ final uploadDioProvider = Provider<Dio>((ref) {
       frappeSite: frappeSiteName,
     ),
   );
+  dio.interceptors.add(AppIdentityInterceptor());
 
   return dio;
 });

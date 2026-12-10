@@ -1,22 +1,55 @@
 name: Android Release
 
-# Builds the courier APK and pushes it to Firebase App Distribution.
+run-name: >-
+  Android Release / ${{ inputs.environment || 'staging' }} / ${{ inputs.release_type || 'auto' }} / ${{ github.ref_name }}
+
+# Builds the Jarz Courier APK (or ships a Shorebird patch) and hands it to couriers.
 #
-# Deliberately manual-only (workflow_dispatch). The POS app releases on every
-# push to main, which is right for a mature app with a settled tester group; this
-# one has neither yet, and an accidental release to couriers' phones mid-shift is
-# a worse failure than a slightly slower release cadence. Flip to a push trigger
-# once the tester group is real and the backend it talks to is installed.
+# Same shape as the POS app's workflow:
+#   * every push to main that touches the app  -> STAGING, automatically
+#   * production                                -> workflow_dispatch, one click
+#
+# What happens depends on the release type:
+#   full_apk         new APK -> Firebase App Distribution -> /courier/download/ page
+#                    -> the forced-update floor is raised to this build.
+#   shorebird_patch  over-the-air patch of the latest Shorebird release. No APK,
+#                    no page, never moves the floor: the patch IS the update.
+#   auto (default)   a patch when only lib/** changed and Shorebird is ready,
+#                    otherwise a full APK.
+#
+# Every optional secret degrades with a ::warning:: instead of failing the run:
+#   no SHOREBIRD_TOKEN (or a shorebird.yaml id still REPLACE_WITH_*) -> plain
+#   `flutter build apk`; no POS_WEB_SSH_KEY -> download page and floor skipped.
+# The three that cannot degrade, because shipping without them is wrong: release
+# signing, google-services.json and the Firebase service account.
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'lib/**'
+      - 'android/**'
+      - 'assets/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - 'shorebird.yaml'
+      - '.env.staging'
+      - '.env.prod'
+      - '.github/workflows/firebase-app-distribution.yml'
   workflow_dispatch:
     inputs:
       environment:
-        description: Which flavor to build
+        description: Which flavor to build and where to ship it
         type: choice
         options: [staging, production]
         required: true
         default: staging
+      release_type:
+        description: auto picks a Shorebird patch or a full APK from what changed
+        type: choice
+        options: [auto, full_apk, shorebird_patch]
+        required: true
+        default: auto
       release_notes:
         description: What changed (shown to testers in the Firebase app)
         type: string
@@ -24,21 +57,115 @@ on:
 
 permissions:
   contents: read
+  # scripts/publish_courier_apk.ps1 downloads this run's APK artifact with gh.
+  actions: read
 
 # Serialised per environment: two concurrent uploads of the same flavor race on
-# the release number and one silently wins.
+# the release number and one silently wins. Never cancel a release mid-flight.
 concurrency:
-  group: courier-android-${{ inputs.environment }}
+  group: courier-android-${{ inputs.environment || 'staging' }}
   cancel-in-progress: false
 
 env:
+  # Kept on the version ci.yml already builds and tests with. 3.35.1 is a tag
+  # Shorebird has forked (checked against shorebirdtech/flutter), so
+  # `shorebird release --flutter-version` can build it. Bump both files together.
   FLUTTER_VERSION: "3.35.1"
 
 jobs:
-  distribute:
+  release:
+    name: Android Release
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Plan release
+        id: plan
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          INPUT_ENVIRONMENT: ${{ inputs.environment }}
+          INPUT_RELEASE_TYPE: ${{ inputs.release_type }}
+          SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          if [ "$EVENT" = "push" ]; then
+            target="staging"; requested="auto"
+          else
+            target="$INPUT_ENVIRONMENT"; requested="${INPUT_RELEASE_TYPE:-auto}"
+          fi
+          flavor="$target"
+
+          # What this push changed. A push can carry several commits, so diff
+          # against the previous tip rather than looking at the head commit alone.
+          if [ "$EVENT" = "push" ] && [ -n "$BEFORE" ] && ! [[ "$BEFORE" =~ ^0+$ ]] \
+             && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            changed="$(git diff --name-only "$BEFORE" "$GITHUB_SHA")"
+          else
+            changed="$(git show --pretty=format: --name-only "$GITHUB_SHA")"
+          fi
+
+          # Native code, bundled assets, dependencies, Shorebird config and this
+          # workflow cannot ride a Shorebird patch: they need a new APK.
+          if printf '%s\n' "$changed" | grep -Eq '^(android/|assets/|pubspec\.(yaml|lock)$|shorebird\.yaml$|\.env|\.github/workflows/firebase-app-distribution\.yml$)'; then
+            classified="full_apk"
+            reason="$(printf '%s\n' "$changed" | grep -E '^(android/|assets/|pubspec\.(yaml|lock)$|shorebird\.yaml$|\.env|\.github/workflows/firebase-app-distribution\.yml$)' | head -3 | tr '\n' ' ')"
+          else
+            classified="shorebird_patch"
+            reason="Dart-only change under lib/"
+          fi
+
+          # Is Shorebird usable for this flavor? Needs the token AND real ids.
+          app_id="$(awk '/^app_id:/{print $2; exit}' shorebird.yaml | tr -d '\r')"
+          flavor_id="$(awk -v f="$flavor" '/^flavors:/{inf=1; next} inf && $1==f":"{print $2; exit} /^[^ #]/{inf=0}' shorebird.yaml | tr -d '\r')"
+          shorebird_ready=false
+          if [ -z "${SHOREBIRD_TOKEN:-}" ]; then
+            echo "::warning title=Shorebird::SHOREBIRD_TOKEN is not set, so this run builds a plain APK and cannot ship a patch."
+          elif [ -z "$app_id" ] || [ -z "$flavor_id" ] || [[ "$app_id" == REPLACE_WITH_* ]] || [[ "$flavor_id" == REPLACE_WITH_* ]]; then
+            echo "::warning title=Shorebird::shorebird.yaml still has placeholder ids (app_id='$app_id', $flavor='$flavor_id'), so this run builds a plain APK."
+          else
+            shorebird_ready=true
+          fi
+
+          release_type="$requested"
+          note=""
+          if [ "$requested" = "auto" ]; then
+            release_type="$classified"
+          fi
+          if [ "$release_type" = "shorebird_patch" ] && [ "$shorebird_ready" != "true" ]; then
+            if [ "$requested" = "auto" ]; then
+              release_type="full_apk"
+              note="Shorebird is not ready; building a full APK instead of a patch."
+              echo "::warning title=Release type::$note"
+            else
+              echo "::error title=Release type::shorebird_patch was requested but SHOREBIRD_TOKEN or the shorebird.yaml ids are missing."
+              exit 1
+            fi
+          fi
+          if [ "$release_type" = "shorebird_patch" ] && [ "$classified" = "full_apk" ]; then
+            echo "::warning title=Release type::A patch was requested, but this change touches ($reason). Shorebird will refuse it if those changes reach the native or asset layer; use full_apk then."
+          fi
+
+          engine="flutter"
+          if [ "$shorebird_ready" = "true" ]; then engine="shorebird"; fi
+
+          {
+            echo "target_environment=$target"
+            echo "flavor=$flavor"
+            echo "requested_release_type=$requested"
+            echo "classified_release_type=$classified"
+            echo "classified_reason=$reason"
+            echo "release_type=$release_type"
+            echo "release_engine=$engine"
+            echo "shorebird_ready=$shorebird_ready"
+            echo "support_note=$note"
+          } >> "$GITHUB_OUTPUT"
+          echo "plan: target=$target requested=$requested classified=$classified -> $release_type via $engine"
 
       - uses: subosito/flutter-action@v2
         with:
@@ -49,61 +176,173 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          cache: gradle
+
+      - name: Set up Shorebird CLI
+        if: steps.plan.outputs.release_engine == 'shorebird'
+        uses: shorebirdtech/setup-shorebird@v1
+        with:
+          cache: true
 
       - name: Restore google-services.json
-        # Never committed — it is per-project config that ties a build to a
-        # Firebase app, and a wrong one silently sends a staging build's
-        # notifications to the production app.
+        # Never committed: it ties a build to a Firebase app, and a wrong one
+        # silently sends a staging build's notifications to the production app.
+        # The single file holds the courier clients for both flavors.
         env:
           CFG: ${{ secrets.COURIER_GOOGLE_SERVICES_JSON_BASE64 }}
+          FLAVOR: ${{ steps.plan.outputs.flavor }}
         run: |
           set -euo pipefail
           if [ -z "$CFG" ]; then
             echo "::error::COURIER_GOOGLE_SERVICES_JSON_BASE64 is not set"
             exit 1
           fi
-          mkdir -p "android/app/src/${{ inputs.environment }}"
-          echo "$CFG" | base64 -d > "android/app/src/${{ inputs.environment }}/google-services.json"
+          mkdir -p "android/app/src/$FLAVOR"
+          echo "$CFG" | base64 -d > "android/app/src/$FLAVOR/google-services.json"
+
+      - name: Restore release signing key
+        # build.gradle.kts falls back to DEBUG signing when any of these is
+        # missing, which would ship an APK nobody can update over the next one.
+        # So a missing value fails the run instead of degrading.
+        id: signing
+        env:
+          KEYSTORE_B64: ${{ secrets.COURIER_UPLOAD_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.COURIER_UPLOAD_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.COURIER_UPLOAD_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.COURIER_UPLOAD_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in KEYSTORE_B64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::COURIER_UPLOAD_* signing secret for $name is not set"
+              exit 1
+            fi
+          done
+          path="$RUNNER_TEMP/courier-upload.jks"
+          echo "$KEYSTORE_B64" | base64 -d > "$path"
+          echo "keystore_path=$path" >> "$GITHUB_OUTPUT"
 
       - run: flutter pub get
 
       - name: Analyze
-        # The app is configured with strict-casts and unawaited_futures as an
-        # error, so a clean analyze here is a real gate, not decoration.
+        # strict-casts and unawaited_futures are errors here, so this is a real gate.
         run: flutter analyze
 
       - run: flutter test
 
-      - name: Build APK
-        run: |
-          flutter build apk --release \
-            --flavor ${{ inputs.environment }} \
-            --dart-define=ENV=${{ inputs.environment }}
-
-      - name: Collect release APK and metadata
-        # The same APK that goes to Firebase is kept as a CI artifact so
-        # scripts/publish_courier_apk.ps1 can publish it to /courier/download/
-        # without a rebuild (what is served is what was distributed).
-        id: release
+      - name: Resolve build metadata
+        id: meta
+        shell: bash
+        env:
+          TARGET: ${{ steps.plan.outputs.target_environment }}
+          RUN_NUMBER: ${{ github.run_number }}
+          INPUT_NOTES: ${{ inputs.release_notes }}
         run: |
           set -euo pipefail
-          ENVN="${{ inputs.environment }}"
-          FULL=$(grep -E '^version:' pubspec.yaml | head -1 | awk '{print $2}' | tr -d '[:space:]')
+          FULL="$(grep -E '^version:' pubspec.yaml | head -1 | awk '{print $2}' | tr -d '[:space:]')"
           VERSION="${FULL%%+*}"
-          BUILD="${FULL##*+}"
-          SHA="${GITHUB_SHA}"
-          SHORT="${SHA:0:7}"
-          SRC="build/app/outputs/flutter-apk/app-${ENVN}-release.apk"
+          # CI owns the build number: run_number + 100, so it always out-ranks the
+          # hand-built installs (+2/+3) and only ever goes up. The forced-update
+          # floor compares these integers, so it must never be reused or reset.
+          BUILD=$((RUN_NUMBER + 100))
+          SHORT="${GITHUB_SHA:0:7}"
+          notes="$RUNNER_TEMP/release-notes.txt"
+          if [ -n "$INPUT_NOTES" ]; then
+            printf '%s\n' "$INPUT_NOTES" > "$notes"
+          else
+            printf 'Jarz Courier %s+%s (%s, %s)\n%s\n' "$VERSION" "$BUILD" "$TARGET" "$SHORT" \
+              "$(git log -1 --pretty=%s "$GITHUB_SHA")" > "$notes"
+          fi
+          {
+            echo "version=$VERSION"
+            echo "build_number=$BUILD"
+            echo "short_sha=$SHORT"
+            echo "notes_file=$notes"
+          } >> "$GITHUB_OUTPUT"
+          echo "Courier $VERSION+$BUILD ($TARGET, $SHORT)"
+
+      # ── Full APK ─────────────────────────────────────────────────────────
+      - name: Build full APK (Shorebird release)
+        if: steps.plan.outputs.release_type == 'full_apk' && steps.plan.outputs.release_engine == 'shorebird'
+        env:
+          SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
+          ANDROID_UPLOAD_KEYSTORE_PATH: ${{ steps.signing.outputs.keystore_path }}
+          ANDROID_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.COURIER_UPLOAD_KEYSTORE_PASSWORD }}
+          ANDROID_UPLOAD_KEY_ALIAS: ${{ secrets.COURIER_UPLOAD_KEY_ALIAS }}
+          ANDROID_UPLOAD_KEY_PASSWORD: ${{ secrets.COURIER_UPLOAD_KEY_PASSWORD }}
+        run: |
+          # arm64 only: every courier handset runs arm64-v8a, and one ABI is a
+          # third of the size. --flutter-version is the pin Shorebird forks.
+          shorebird release android \
+            --flavor "${{ steps.plan.outputs.flavor }}" \
+            --flutter-version "$FLUTTER_VERSION" \
+            --artifact apk \
+            --target-platform android-arm64 \
+            -- \
+            --dart-define=ENV=${{ steps.plan.outputs.flavor }} \
+            --build-name="${{ steps.meta.outputs.version }}" \
+            --build-number="${{ steps.meta.outputs.build_number }}"
+
+      - name: Build full APK (plain Flutter)
+        if: steps.plan.outputs.release_type == 'full_apk' && steps.plan.outputs.release_engine == 'flutter'
+        env:
+          ANDROID_UPLOAD_KEYSTORE_PATH: ${{ steps.signing.outputs.keystore_path }}
+          ANDROID_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.COURIER_UPLOAD_KEYSTORE_PASSWORD }}
+          ANDROID_UPLOAD_KEY_ALIAS: ${{ secrets.COURIER_UPLOAD_KEY_ALIAS }}
+          ANDROID_UPLOAD_KEY_PASSWORD: ${{ secrets.COURIER_UPLOAD_KEY_PASSWORD }}
+        run: |
+          flutter build apk --release \
+            --flavor "${{ steps.plan.outputs.flavor }}" \
+            --target-platform android-arm64 \
+            --dart-define=ENV=${{ steps.plan.outputs.flavor }} \
+            --build-name="${{ steps.meta.outputs.version }}" \
+            --build-number="${{ steps.meta.outputs.build_number }}"
+
+      # ── Shorebird patch ──────────────────────────────────────────────────
+      - name: Publish Shorebird patch
+        if: steps.plan.outputs.release_type == 'shorebird_patch'
+        env:
+          SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
+          ANDROID_UPLOAD_KEYSTORE_PATH: ${{ steps.signing.outputs.keystore_path }}
+          ANDROID_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.COURIER_UPLOAD_KEYSTORE_PASSWORD }}
+          ANDROID_UPLOAD_KEY_ALIAS: ${{ secrets.COURIER_UPLOAD_KEY_ALIAS }}
+          ANDROID_UPLOAD_KEY_PASSWORD: ${{ secrets.COURIER_UPLOAD_KEY_PASSWORD }}
+        run: |
+          # A patch only reaches devices on the release it targets. `latest` is
+          # the newest full APK Shorebird knows for this flavor; devices on an
+          # older release are moved forward by the forced-update floor instead.
+          shorebird patch android \
+            --flavor "${{ steps.plan.outputs.flavor }}" \
+            --release-version latest \
+            -- \
+            --dart-define=ENV=${{ steps.plan.outputs.flavor }}
+
+      - name: Name the APK
+        if: steps.plan.outputs.release_type == 'full_apk'
+        id: release
+        shell: bash
+        env:
+          FLAVOR: ${{ steps.plan.outputs.flavor }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          BUILD: ${{ steps.meta.outputs.build_number }}
+          SHORT: ${{ steps.meta.outputs.short_sha }}
+          ENGINE: ${{ steps.plan.outputs.release_engine }}
+        run: |
+          set -euo pipefail
+          SRC="build/app/outputs/flutter-apk/app-${FLAVOR}-release.apk"
+          test -s "$SRC" || { echo "::error::$SRC was not produced"; exit 1; }
           OUT="release-out"
           mkdir -p "$OUT"
-          APK="jarz-courier-${ENVN}-v${FULL}-${SHORT}.apk"
+          APK="jarz-courier-${FLAVOR}-v${VERSION}+${BUILD}-${SHORT}.apk"
           cp "$SRC" "$OUT/$APK"
           SHA256=$(sha256sum "$OUT/$APK" | cut -d' ' -f1)
           SIZE=$(stat -c%s "$OUT/$APK")
           BUILT_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-          python3 - "$OUT/release-metadata.json" "$ENVN" "$VERSION" "$BUILD" "$SHA" "$SHORT" "$BUILT_AT" "$SHA256" "$SIZE" "$APK" <<'PY'
+          # publish_courier_apk.ps1 reads version, build_number, sha256 and
+          # source.short_sha from this file.
+          python3 - "$OUT/release-metadata.json" "$FLAVOR" "$VERSION" "$BUILD" "$GITHUB_SHA" "$SHORT" "$BUILT_AT" "$SHA256" "$SIZE" "$APK" "$ENGINE" <<'PY'
           import json, sys
-          out, env, version, build, sha, short, built_at, sha256, size, apk = sys.argv[1:]
+          out, env, version, build, sha, short, built_at, sha256, size, apk, engine = sys.argv[1:]
           json.dump({
               "app": "jarz-courier",
               "environment": env,
@@ -115,36 +354,43 @@ jobs:
               "sha256": sha256,
               "size_bytes": int(size),
               "apk_file": apk,
+              "engine": engine,
           }, open(out, "w"), indent=2)
           PY
-          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "apk=${APK}" >> "$GITHUB_OUTPUT"
+          echo "apk=$APK" >> "$GITHUB_OUTPUT"
+          echo "apk_path=$OUT/$APK" >> "$GITHUB_OUTPUT"
 
-      - name: Upload release APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: courier-${{ inputs.environment }}-release-v${{ steps.release.outputs.version }}
-          path: release-out/${{ steps.release.outputs.apk }}
-          compression-level: 0
-          retention-days: 14
-          if-no-files-found: error
-
-      - name: Upload release metadata artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: courier-${{ inputs.environment }}-release-metadata-v${{ steps.release.outputs.version }}
-          path: release-out/release-metadata.json
-          retention-days: 14
-          if-no-files-found: error
+      # Release APKs are arm64 only. This stops a build that slipped back to all
+      # three CPU types (about three times the size) before it is distributed.
+      # Small plugin libraries for other CPU types are tolerated; the app code
+      # (libapp.so) and the Flutter engine (libflutter.so) are not.
+      - name: Verify APK is arm64 only
+        if: steps.plan.outputs.release_type == 'full_apk'
+        shell: bash
+        env:
+          APK: ${{ steps.release.outputs.apk_path }}
+        run: |
+          listing=$(unzip -Z1 "$APK")
+          if ! grep -qx 'lib/arm64-v8a/libapp.so' <<<"$listing"; then
+            echo "::error::$APK has no lib/arm64-v8a/libapp.so"; exit 1
+          fi
+          extra=$(grep -E '^lib/(armeabi-v7a|x86_64|x86)/lib(app|flutter)\.so$' <<<"$listing" || true)
+          if [ -n "$extra" ]; then
+            echo "::error::Release APK must be arm64 only (--target-platform android-arm64). Found:"; echo "$extra"; exit 1
+          fi
+          echo "APK is arm64 only: $(du -m "$APK" | cut -f1) MB"
 
       - name: Assert background location was not introduced
-        # The whole distribution model depends on this staying absent: the app
-        # starts its foreground service from the foreground, so it never needs
+        # The distribution model depends on this staying absent: the app starts its
+        # foreground service from the foreground, so it never needs
         # ACCESS_BACKGROUND_LOCATION. A plugin update that adds it would trigger a
-        # Play policy review and a high denial rate, and would do so silently.
+        # Play policy review and a high denial rate, silently.
+        if: steps.plan.outputs.release_type == 'full_apk'
+        env:
+          FLAVOR: ${{ steps.plan.outputs.flavor }}
         run: |
           set -euo pipefail
-          M=$(find build -name AndroidManifest.xml -path '*merged*' | grep -i "${{ inputs.environment }}" | head -1)
+          M=$(find build -name AndroidManifest.xml -path '*merged*' | grep -i "$FLAVOR" | head -1)
           echo "checking $M"
           python3 - "$M" <<'PY'
           import re, sys
@@ -160,13 +406,190 @@ jobs:
           print("manifest OK: no background-location permission, FGS type present")
           PY
 
-      - name: Distribute
+      # The artifact names are what scripts/publish_courier_apk.ps1 looks for
+      # (courier-<env>-release-v*, courier-<env>-release-metadata-*).
+      - name: Upload release APK artifact
+        if: steps.plan.outputs.release_type == 'full_apk'
+        uses: actions/upload-artifact@v4
+        with:
+          name: courier-${{ steps.plan.outputs.flavor }}-release-v${{ steps.meta.outputs.version }}+${{ steps.meta.outputs.build_number }}
+          path: ${{ steps.release.outputs.apk_path }}
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload release metadata artifact
+        if: steps.plan.outputs.release_type == 'full_apk'
+        uses: actions/upload-artifact@v4
+        with:
+          name: courier-${{ steps.plan.outputs.flavor }}-release-metadata-v${{ steps.meta.outputs.version }}+${{ steps.meta.outputs.build_number }}
+          path: release-out/release-metadata.json
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Write release summary
+        shell: bash
+        run: |
+          {
+            echo "## Android Release"
+            echo
+            echo "| Field | Value |"
+            echo "| --- | --- |"
+            echo "| Target environment | ${{ steps.plan.outputs.target_environment }} |"
+            echo "| Requested release type | ${{ steps.plan.outputs.requested_release_type }} |"
+            echo "| Classified as | ${{ steps.plan.outputs.classified_release_type }} (${{ steps.plan.outputs.classified_reason }}) |"
+            echo "| Effective release type | ${{ steps.plan.outputs.release_type }} |"
+            echo "| Release engine | ${{ steps.plan.outputs.release_engine }} |"
+            echo "| Support note | ${{ steps.plan.outputs.support_note || 'n/a' }} |"
+            echo "| Version | ${{ steps.meta.outputs.version }}+${{ steps.meta.outputs.build_number }} |"
+            echo "| Commit | ${{ steps.meta.outputs.short_sha }} |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # ── Firebase App Distribution ────────────────────────────────────────
+      - name: Distribute staging APK to Firebase
+        if: steps.plan.outputs.release_type == 'full_apk' && steps.plan.outputs.target_environment == 'staging'
         uses: wzieba/Firebase-Distribution-Github-Action@v1
         with:
-          appId: ${{ inputs.environment == 'production'
-            && '1:91050591321:android:2b212242dd544ab1bd1d48'
-            || '1:91050591321:android:2e407591f68578a5bd1d48' }}
+          appId: 1:91050591321:android:2e407591f68578a5bd1d48
           serviceCredentialsFileContent: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
-          groups: ${{ inputs.environment == 'production' && 'couriers' || 'couriers-staging' }}
-          releaseNotes: ${{ inputs.release_notes }}
-          file: build/app/outputs/flutter-apk/app-${{ inputs.environment }}-release.apk
+          # Testers are an email list in a secret; a group (managed in the
+          # Firebase console) can be added through a repo variable. An unset
+          # value is an empty argument, which Firebase ignores.
+          groups: ${{ vars.FIREBASE_GROUPS_STAGING }}
+          testers: ${{ secrets.FIREBASE_TESTERS_STAGING }}
+          file: ${{ steps.release.outputs.apk_path }}
+          releaseNotesFile: ${{ steps.meta.outputs.notes_file }}
+
+      - name: Distribute production APK to Firebase
+        if: steps.plan.outputs.release_type == 'full_apk' && steps.plan.outputs.target_environment == 'production'
+        uses: wzieba/Firebase-Distribution-Github-Action@v1
+        with:
+          appId: 1:91050591321:android:2b212242dd544ab1bd1d48
+          serviceCredentialsFileContent: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          # Testers are an email list in a secret; a group (managed in the
+          # Firebase console) can be added through a repo variable. An unset
+          # value is an empty argument, which Firebase ignores.
+          groups: ${{ vars.FIREBASE_GROUPS_PRODUCTION }}
+          testers: ${{ secrets.FIREBASE_TESTERS_PRODUCTION }}
+          file: ${{ steps.release.outputs.apk_path }}
+          releaseNotesFile: ${{ steps.meta.outputs.notes_file }}
+
+      # ── /courier/download/ and the forced-update floor ───────────────────
+      #
+      # Firebase needs every person invited; the download page needs nothing, so
+      # a stale page strands everyone who installs that way, and the floor is what
+      # moves devices that are already installed. Only a full APK needs either:
+      # a Shorebird patch updates the installed app over the air and never moves
+      # the floor.
+      - name: Check download-page publishing credentials
+        if: steps.plan.outputs.release_type == 'full_apk'
+        id: publish_creds
+        env:
+          POS_WEB_SSH_KEY: ${{ secrets.POS_WEB_SSH_KEY }}
+        run: |
+          if [ -n "${POS_WEB_SSH_KEY:-}" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Download page::POS_WEB_SSH_KEY is not set, so /courier/download/ was NOT published and the update floor was NOT raised. Publish by hand with scripts/publish_courier_apk.ps1."
+          fi
+
+      - name: Publish APK to /courier/download/
+        if: steps.plan.outputs.release_type == 'full_apk' && steps.publish_creds.outputs.available == 'true'
+        shell: bash
+        env:
+          POS_WEB_SSH_KEY: ${{ secrets.POS_WEB_SSH_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          key="$(mktemp)"
+          chmod 600 "$key"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$POS_WEB_SSH_KEY" > "$key"
+          # -RunId is THIS run, so the page serves the very artifact that was just
+          # handed to Firebase rather than whatever happened to be newest.
+          pwsh -File scripts/publish_courier_apk.ps1 \
+            -Environment '${{ steps.plan.outputs.target_environment }}' \
+            -RunId '${{ github.run_id }}' \
+            -SshKeyPath "$key"
+
+      - name: Raise the courier update floor
+        if: steps.plan.outputs.release_type == 'full_apk' && steps.publish_creds.outputs.available == 'true'
+        id: floor
+        shell: bash
+        env:
+          POS_WEB_SSH_KEY: ${{ secrets.POS_WEB_SSH_KEY }}
+          TARGET: ${{ steps.plan.outputs.target_environment }}
+          BUILD: ${{ steps.meta.outputs.build_number }}
+        run: |
+          set -uo pipefail
+          if [ "$TARGET" = "production" ]; then
+            ip="13.36.132.13"; base="https://erp.orderjarz.com"
+          else
+            ip="13.36.219.136"; base="https://erpstg.orderjarz.com"
+          fi
+          key="$(mktemp)"
+          chmod 600 "$key"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$POS_WEB_SSH_KEY" > "$key"
+
+          kwargs="{'build_number': $BUILD, 'download_url': '$base/courier/download/', 'app': 'courier'}"
+          # Shipped as base64: the dict's quotes would not survive the ssh command
+          # line (same reason scripts/publish_apk.ps1 does it this way). The stderr
+          # merge is inside the script so ssh itself stays quiet.
+          remote="docker exec erp-backend-1 bench --site frontend execute jarz_pos.api.app_release.publish_android_release --kwargs \"$kwargs\" 2>&1"
+          encoded="$(printf '%s' "$remote" | base64 -w0)"
+          out="$(ssh -q -o StrictHostKeyChecking=no -o ConnectTimeout=20 -i "$key" "ubuntu@$ip" "echo $encoded | base64 -d | bash" 2>&1)"
+          status=$?
+          echo "$out" | tail -n 15
+
+          if [ $status -eq 0 ] && grep -q 'minimum_build' <<<"$out"; then
+            echo "raised=true" >> "$GITHUB_OUTPUT"
+          elif grep -Eq "unexpected keyword argument|got an unexpected" <<<"$out"; then
+            # The backend on this server predates per-app floors, so the page is
+            # live but nothing is gated yet. Deploy jarz_pos, then re-run.
+            echo "raised=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Update floor::The ${TARGET} backend does not know app='courier' yet (jarz_pos not deployed), so the floor was NOT raised. Deploy the backend, then re-run this release."
+          else
+            echo "raised=false" >> "$GITHUB_OUTPUT"
+            echo "::error title=Update floor::publish_android_release failed on ${TARGET} (exit $status). The APK page is live but the floor did not move."
+            exit 1
+          fi
+
+      # Ask the public version check what a device ONE build behind should do:
+      # it must be told update_required with the floor at this build. A response
+      # with no "app" key means the backend is the old one that ignores the app
+      # parameter, which is a warning (deploy order), not a failed release.
+      - name: Verify the update gate requires this build
+        if: steps.floor.outputs.raised == 'true'
+        continue-on-error: true
+        shell: bash
+        env:
+          TARGET: ${{ steps.plan.outputs.target_environment }}
+          BUILD: ${{ steps.meta.outputs.build_number }}
+        run: |
+          set -uo pipefail
+          if [ "$TARGET" = "production" ]; then base="https://erp.orderjarz.com"; else base="https://erpstg.orderjarz.com"; fi
+          probe=$((BUILD - 1))
+          url="$base/api/method/jarz_pos.api.app_release.get_app_requirement?platform=android&app=courier&build_number=$probe"
+          echo "Expecting $url to require an update with minimum_build=$BUILD"
+          elapsed=0
+          body=""
+          while :; do
+            body="$(curl -fsS --max-time 20 "$url" 2>/dev/null | tr -d ' \r\n' || true)"
+            if [ -n "$body" ]; then
+              if ! grep -q '"app":' <<<"$body"; then
+                echo "::warning title=Update gate::The response has no \"app\" key, so the ${TARGET} backend predates per-app release floors. Deploy jarz_pos; the floor was not verified."
+                exit 0
+              fi
+              if grep -q '"update_required":true' <<<"$body" && grep -Eq "\"minimum_build\":$BUILD[,}]" <<<"$body"; then
+                echo "OK: build $probe is told to update; the courier floor is $BUILD."
+                exit 0
+              fi
+            fi
+            if [ "$elapsed" -ge 90 ]; then break; fi
+            sleep 15
+            elapsed=$((elapsed + 15))
+          done
+          echo "::error title=Update gate not raised::$url answered '${body:-nothing}', expected update_required=true and minimum_build=$BUILD."
+          exit 1

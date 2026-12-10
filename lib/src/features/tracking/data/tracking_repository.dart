@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/api_endpoints.dart';
 import '../../../core/constants/timing_config.dart';
 import '../../../core/diagnostics/error_reporter.dart';
+import '../../../core/network/app_identity_interceptor.dart';
 import '../../../core/network/frappe_envelope.dart';
 import '../../../core/session/session_manager.dart';
 import 'ping_buffer.dart';
@@ -74,6 +75,7 @@ class TrackingRepository {
         },
       ),
     );
+    dio.interceptors.add(AppIdentityInterceptor());
     _dio = dio;
     return dio;
   }

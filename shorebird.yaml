@@ -1,7 +1,17 @@
 # Shorebird configuration for the courier app.
+#
 # NOTE: app_id must be created with `shorebird init` against THIS app id
 # (com.jarz.courier) and its OWN tester list. Never reuse the POS ids.
-app_id: REPLACE_WITH_SHOREBIRD_APP_ID
+#
+# Created 2026-12-10 by jarz_pos_mobile's shorebird-bootstrap-apps.yml (run
+# 48611584140), display name "Jarz Courier". The release workflow still builds a
+# plain `flutter build apk` while SHOREBIRD_TOKEN is missing or an id reads
+# REPLACE_WITH_*.
+app_id: df6588a8-0ce5-43de-819c-a7e315d950da
 flavors:
-  staging: REPLACE_WITH_SHOREBIRD_STAGING_ID
-  production: REPLACE_WITH_SHOREBIRD_PRODUCTION_ID
+  staging: b362b437-e631-470f-b656-3b9a23ef9915
+  production: df6588a8-0ce5-43de-819c-a7e315d950da
+
+# Patches download in the background on launch and apply on the next cold start.
+# No in-app API (and so no shorebird_code_push dependency) is needed for that.
+auto_update: true

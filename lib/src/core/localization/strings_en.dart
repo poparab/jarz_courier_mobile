@@ -620,6 +620,25 @@ class EnglishStrings extends AppStrings {
   @override
   String get settingsDiagnostics => 'Diagnostics';
 
+  // ── Forced update ──────────────────────────────────────────────────────
+  @override
+  String get updateRequiredTitle => 'Update required';
+  @override
+  String get updateRequiredBody =>
+      'This version is out of date and can no longer run. Download and install the new version to carry on.';
+  @override
+  String updateBuildLine(String current, String required) =>
+      'Your build: $current - required: $required';
+  @override
+  String get updateDownloadButton => 'Download update';
+  @override
+  String get updateRecheckButton => 'Check again';
+  @override
+  String get updateOpenFailed => 'Could not open the download link';
+  @override
+  String get updateInstallHint =>
+      'Open the downloaded file and install it over the old app. If the phone asks to allow installs, allow it.';
+
   // ── Relative time ──────────────────────────────────────────────────────
   @override
   String get timeJustNow => 'just now';

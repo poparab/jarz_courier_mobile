@@ -28,6 +28,11 @@ abstract final class ApiEndpoints {
   static const logout = '/api/method/logout';
   static const getLoggedUser = '/api/method/frappe.auth.get_logged_user';
 
+  /// Server-driven force-update check. Guest-allowed, so it runs before login.
+  /// Lives in `jarz_pos` (the shared release gate), not `jarz_courier`.
+  static const getAppRequirement =
+      '/api/method/jarz_pos.api.app_release.get_app_requirement';
+
   // ── C1 Device binding — jarz_courier.api.device ────────────────────────
   static const registerDevice =
       '/api/method/jarz_courier.api.device.register_device';

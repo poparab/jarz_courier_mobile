@@ -623,6 +623,25 @@ class ArabicStrings extends AppStrings {
   @override
   String get settingsDiagnostics => 'التشخيص';
 
+  // ── Forced update ──────────────────────────────────────────────────────
+  @override
+  String get updateRequiredTitle => 'لازم تحدّث التطبيق';
+  @override
+  String get updateRequiredBody =>
+      'النسخة دي قديمة ومش هتشتغل تاني. نزّل النسخة الجديدة وركّبها عشان تكمّل شغل.';
+  @override
+  String updateBuildLine(String current, String required) =>
+      'نسختك: $current — المطلوب: $required';
+  @override
+  String get updateDownloadButton => 'نزّل التحديث';
+  @override
+  String get updateRecheckButton => 'اتأكد تاني';
+  @override
+  String get updateOpenFailed => 'مش قادر أفتح رابط التحميل';
+  @override
+  String get updateInstallHint =>
+      'بعد التحميل افتح الملف وركّبه فوق التطبيق القديم. لو الموبايل سأل عن السماح بالتثبيت، وافق.';
+
   // ── Relative time ──────────────────────────────────────────────────────
   @override
   String get timeJustNow => 'الآن';
