@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jarz_courier/src/core/localization/strings_ar.dart';
 import 'package:jarz_courier/src/core/localization/strings_en.dart';
+import 'package:jarz_courier/src/core/ui/courier_theme.dart';
 import 'package:jarz_courier/src/features/run/data/models/run_stop.dart';
 import 'package:jarz_courier/src/features/run/presentation/widgets/stop_card.dart';
 
@@ -126,6 +127,89 @@ void main() {
       // recorded one.
       expect(tester.takeException(), isNull);
       expect(find.text(const ArabicStrings().stopUnpaid), findsNothing);
+    });
+
+    Map<String, dynamic> routed({int late = 0, int? minutes = 13}) =>
+        <String, dynamic>{
+          ...runStopJson(),
+          'route_position': 2,
+          'eta': '2026-12-12T19:18:00',
+          'eta_minutes': minutes,
+          'late_by_s': late,
+        };
+
+    testWidgets('shows the ETA in English with the route number', (tester) async {
+      await pumpApp(
+        tester,
+        Scaffold(body: StopCard(stop: RunStop.fromJson(routed()), onTap: () {})),
+        locale: const Locale('en'),
+      );
+      expect(find.text('ETA 7:18 PM · in 13 min'), findsOneWidget);
+      expect(find.textContaining('Late'), findsNothing);
+      // The badge carries the route position, not the old sequence (1).
+      expect(find.text('2'), findsOneWidget);
+    });
+
+    testWidgets('shows the ETA in Arabic, 12-hour', (tester) async {
+      await pumpApp(
+        tester,
+        Scaffold(body: StopCard(stop: RunStop.fromJson(routed()), onTap: () {})),
+      );
+      expect(find.text('يوصل حوالي 7:18 م · بعد 13 د'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a late stop shows how late, in the danger colour', (tester) async {
+      await pumpApp(
+        tester,
+        Scaffold(
+          body: StopCard(stop: RunStop.fromJson(routed(late: 600)), onTap: () {}),
+        ),
+      );
+      expect(find.text('متأخر 10 د'), findsOneWidget);
+      final eta = tester.widget<Text>(find.text('يوصل حوالي 7:18 م · بعد 13 د'));
+      expect(eta.style?.color, CourierTheme.danger);
+    });
+
+    testWidgets('an arrival due now drops the countdown', (tester) async {
+      await pumpApp(
+        tester,
+        Scaffold(
+          body: StopCard(
+            stop: RunStop.fromJson(routed(minutes: 0)),
+            onTap: () {},
+          ),
+        ),
+        locale: const Locale('en'),
+      );
+      expect(find.text('ETA 7:18 PM'), findsOneWidget);
+    });
+
+    testWidgets('no ETA line when the server sent none', (tester) async {
+      await pumpApp(
+        tester,
+        Scaffold(
+          body: StopCard(stop: RunStop.fromJson(runStopJson()), onTap: () {}),
+        ),
+        locale: const Locale('en'),
+      );
+      expect(find.textContaining('ETA'), findsNothing);
+      expect(find.byIcon(Icons.schedule), findsNothing);
+    });
+
+    testWidgets('a late ETA in Arabic does not overflow at 320 dp', (tester) async {
+      await pumpApp(
+        tester,
+        Scaffold(
+          body: StopCard(
+            stop: RunStop.fromJson(routed(late: 5400)),
+            onTap: () {},
+          ),
+        ),
+        surfaceSize: const Size(320, 700),
+      );
+      expect(tester.takeException(), isNull);
+      expect(find.text('متأخر 90 د'), findsOneWidget);
     });
 
     testWidgets('a long customer name is truncated, not overflowed', (

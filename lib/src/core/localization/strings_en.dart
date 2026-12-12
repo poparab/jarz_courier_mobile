@@ -166,6 +166,34 @@ class EnglishStrings extends AppStrings {
   @override
   String get runToCollect => 'To collect';
   @override
+  String stopEta(String time, int minutes) => 'ETA $time · in $minutes min';
+  @override
+  String stopEtaAt(String time) => 'ETA $time';
+  @override
+  String stopLateBy(int minutes) => 'Late $minutes min';
+  @override
+  String get timeAm => 'AM';
+  @override
+  String get timePm => 'PM';
+  @override
+  String durationShort(int hours, int minutes) {
+    if (hours <= 0) return '$minutes min';
+    if (minutes <= 0) return '$hours h';
+    return '$hours h $minutes min';
+  }
+
+  @override
+  String distanceKm(String km) => '$km km';
+  @override
+  String routeSummaryLine(String duration, String distance) =>
+      'Route $duration · $distance';
+  @override
+  String routeFinishAt(String time) => 'finish $time';
+  @override
+  String get routeApproximate => 'approx.';
+  @override
+  String routeSaving(int minutes) => 'This order saves $minutes min';
+  @override
   String get runStopNumber => 'Stop';
   @override
   String get runNextStop => 'Next order';

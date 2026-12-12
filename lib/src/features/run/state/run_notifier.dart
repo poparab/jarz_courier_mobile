@@ -7,6 +7,7 @@ import '../../tracking/data/foreground_location.dart';
 import '../../tracking/data/models/location_ping.dart';
 import '../../tracking/data/tracking_diagnostics.dart';
 import '../data/models/action_gate.dart';
+import '../data/models/run_route.dart';
 import '../data/models/run_settings.dart';
 import '../data/models/run_stop.dart';
 import '../data/run_repository.dart';
@@ -181,6 +182,12 @@ class RunNotifier extends AsyncNotifier<List<RunStop>> {
 final runSettingsProvider = Provider<RunSettings>((ref) {
   ref.watch(runProvider);
   return ref.watch(runRepositoryProvider).lastSettings;
+});
+
+/// The route summary from the last run fetch, or null when there is none.
+final runRouteProvider = Provider<RouteSummary?>((ref) {
+  ref.watch(runProvider);
+  return ref.watch(runRepositoryProvider).lastRoute;
 });
 
 /// The server's location-gate settings, as of the last run fetch.

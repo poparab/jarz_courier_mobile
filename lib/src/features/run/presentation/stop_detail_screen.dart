@@ -19,6 +19,7 @@ import '../data/models/run_stop.dart';
 import '../state/run_notifier.dart';
 import 'action_refusal.dart';
 import 'widgets/failure_reason_sheet.dart';
+import 'widgets/stop_eta_line.dart';
 import 'widgets/stop_map.dart';
 
 /// C4 — one stop, and the three things a courier can do with it.
@@ -118,6 +119,7 @@ class _StopDetailScreenState extends ConsumerState<StopDetailScreen> {
                     text: strings.stopNoPin,
                   ),
                 if (stop.addressText != null ||
+                    stop.eta != null ||
                     (stop.landmark != null && stop.landmark!.isNotEmpty)) ...<Widget>[
                   const SizedBox(height: 12),
                   SectionCard(
@@ -139,6 +141,11 @@ class _StopDetailScreenState extends ConsumerState<StopDetailScreen> {
                             label: strings.stopLandmark,
                             value: stop.landmark!,
                             icon: Icons.storefront_outlined,
+                          ),
+                        if (stop.eta != null && !stop.isDelivered)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            child: StopEtaLine(stop: stop),
                           ),
                       ],
                     ),

@@ -129,6 +129,26 @@ abstract class AppStrings {
   String get runToCollect;
   String get runStopNumber;
 
+  // Route + arrival times (topic courier-route-eta).
+  /// "ETA 7:18 PM · in 13 min" — [time] is already formatted, [minutes] >= 1.
+  String stopEta(String time, int minutes);
+
+  /// Same without the countdown, for an arrival that is due now.
+  String stopEtaAt(String time);
+  String stopLateBy(int minutes);
+  String get timeAm;
+  String get timePm;
+
+  /// "13 min" / "1 h 5 min".
+  String durationShort(int hours, int minutes);
+  String distanceKm(String km);
+
+  /// Header line: "Route 42 min · finish 7:47 PM · 18.3 km".
+  String routeSummaryLine(String duration, String distance);
+  String routeFinishAt(String time);
+  String get routeApproximate;
+  String routeSaving(int minutes);
+
   /// Heading over the first stop still to do.
   String get runNextStop;
 

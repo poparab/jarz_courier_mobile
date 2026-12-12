@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:jarz_courier/src/features/run/data/models/run_route.dart';
 import 'package:jarz_courier/src/features/run/data/models/run_stop.dart';
 
 import '../../helpers/fixtures.dart';
@@ -235,5 +236,160 @@ void main() {
     expect(stop.addressText, 'Factory - test trip، Giza');
     expect(stop.latitude, 30.06054);
     expect(stop.notes, 'Ring twice');
+  });
+
+  group('route and ETA fields (topic courier-route-eta)', () {
+    // The contract's per-stop sample: invoice ACC-SINV-2026-18663, position 1,
+    // eta 19:18, 13 minutes out, on time.
+    Map<String, dynamic> routed() => <String, dynamic>{
+          'invoice': 'ACC-SINV-2026-18663',
+          'customer_name': 'Factory Trial',
+          'route_position': 1,
+          'eta': '2026-12-12T19:18:00',
+          'eta_minutes': 13,
+          'late_by_s': 0,
+        };
+
+    test('parses the contract sample', () {
+      final stop = RunStop.fromJson(routed());
+      expect(stop.routePosition, 1);
+      expect(stop.eta, DateTime(2026, 12, 12, 19, 18));
+      expect(stop.etaMinutes, 13);
+      expect(stop.lateBySec, 0);
+      expect(stop.isLate, isFalse);
+    });
+
+    test('a late stop reports it', () {
+      final stop = RunStop.fromJson(<String, dynamic>{...routed(), 'late_by_s': 600});
+      expect(stop.isLate, isTrue);
+      expect(stop.lateBySec, 600);
+    });
+
+    test('absent or null fields parse to nothing, not to zeroes', () {
+      for (final json in <Map<String, dynamic>>[
+        runStopJson(),
+        <String, dynamic>{
+          ...runStopJson(),
+          'route_position': null,
+          'eta': null,
+          'eta_minutes': null,
+          'late_by_s': null,
+        },
+      ]) {
+        final stop = RunStop.fromJson(json);
+        expect(stop.routePosition, isNull);
+        expect(stop.eta, isNull);
+        expect(stop.etaMinutes, isNull);
+        expect(stop.lateBySec, 0);
+      }
+      final out = RunStop.fromJson(runStopJson()).toJson();
+      expect(out.containsKey('route_position'), isFalse);
+      expect(out.containsKey('eta'), isFalse);
+    });
+
+    test('toJson round-trips the route fields', () {
+      final stop = RunStop.fromJson(<String, dynamic>{...routed(), 'late_by_s': 90});
+      final again = RunStop.fromJson(stop.toJson());
+      expect(again.routePosition, 1);
+      expect(again.eta, stop.eta);
+      expect(again.etaMinutes, 13);
+      expect(again.lateBySec, 90);
+    });
+
+    test('a local transition keeps the route fields; withoutEta drops the times', () {
+      final stop = RunStop.fromJson(<String, dynamic>{...routed(), 'late_by_s': 90});
+      final arrived = stop.withLocalArrival(DateTime(2026, 12, 12, 19, 20));
+      expect(arrived.routePosition, 1);
+      expect(arrived.eta, stop.eta);
+      final stale = stop.withoutEta();
+      expect(stale.eta, isNull);
+      expect(stale.etaMinutes, isNull);
+      expect(stale.lateBySec, 0);
+      expect(stale.routePosition, 1);
+    });
+
+    test('compare orders by route position, unroutable after, delivered last', () {
+      RunStop mk(String id, {int? pos, int seq = 0, String? delivered}) =>
+          RunStop.fromJson(<String, dynamic>{
+            'invoice': id,
+            'customer_name': id,
+            'sequence': seq,
+            'route_position': pos,
+            'delivered_at': delivered,
+          });
+      final stops = <RunStop>[
+        mk('d', delivered: '2026-12-12T10:00:00', pos: 1),
+        mk('none', seq: 1),
+        mk('p3', pos: 3, seq: 1),
+        mk('p1', pos: 1, seq: 9),
+        mk('p2', pos: 2),
+      ]..sort(RunStop.compare);
+      expect(stops.map((s) => s.invoiceId), <String>['p1', 'p2', 'p3', 'none', 'd']);
+    });
+
+    test('without any route position the old sequence order is unchanged', () {
+      final a = RunStop.fromJson(runStopJson(invoiceId: 'A', sequence: 2));
+      final b = RunStop.fromJson(runStopJson(invoiceId: 'B', sequence: 1));
+      expect(<RunStop>[a, b]..sort(RunStop.compare), <RunStop>[b, a]);
+    });
+  });
+
+  group('RouteSummary', () {
+    // The contract's route block.
+    final sample = <String, dynamic>{
+      'engine': 'osrm',
+      'origin': <String, dynamic>{
+        'source': 'live_fix',
+        'latitude': 30.0,
+        'longitude': 31.0,
+        'fix_age_sec': 12,
+      },
+      'computed_at': '2026-12-12T19:05:00',
+      'dwell_s': 240,
+      'total_distance_m': 18300.0,
+      'total_duration_s': 2520.0,
+      'finish_at': '2026-12-12T19:47:00',
+      'current_order_duration_s': 3100.0,
+      'saving_s': 580.0,
+      'stops': <Map<String, dynamic>>[],
+      'unroutable': <String>[],
+    };
+
+    test('parses the contract sample', () {
+      final route = RouteSummary.fromJson(sample)!;
+      expect(route.engine, 'osrm');
+      expect(route.totalDurationS, 2520);
+      expect(route.totalDistanceM, 18300);
+      expect(route.finishAt, DateTime(2026, 12, 12, 19, 47));
+      expect(route.savingS, 580);
+      expect(route.originSource, 'live_fix');
+      expect(route.isApproximate, isFalse);
+    });
+
+    test('null, absent and partial blocks are tolerated', () {
+      expect(RouteSummary.fromJson(null), isNull);
+      expect(RouteSummary.fromJson('nope'), isNull);
+      final bare = RouteSummary.fromJson(<String, dynamic>{'engine': 'haversine'})!;
+      expect(bare.isApproximate, isTrue);
+      expect(bare.totalDurationS, isNull);
+      expect(bare.finishAt, isNull);
+      expect(bare.originSource, isNull);
+      final noOrigin = RouteSummary.fromJson(<String, dynamic>{
+        'origin': <String, dynamic>{'source': 'none'},
+        'finish_at': null,
+      })!;
+      expect(noOrigin.originSource, 'none');
+      expect(noOrigin.finishAt, isNull);
+    });
+
+    test('toJson round-trips', () {
+      final route = RouteSummary.fromJson(sample)!;
+      final again = RouteSummary.fromJson(route.toJson())!;
+      expect(again.engine, route.engine);
+      expect(again.totalDurationS, route.totalDurationS);
+      expect(again.finishAt, route.finishAt);
+      expect(again.savingS, route.savingS);
+      expect(again.originSource, route.originSource);
+    });
   });
 }

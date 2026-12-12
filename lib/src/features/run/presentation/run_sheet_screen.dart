@@ -10,6 +10,7 @@ import '../../../core/network/frappe_envelope.dart';
 import '../../../core/ui/brand_widgets.dart';
 import '../../../core/ui/courier_theme.dart';
 import '../../../core/ui/status_views.dart';
+import '../data/models/run_route.dart';
 import '../state/run_notifier.dart';
 import 'widgets/courier_status_bar.dart';
 import 'widgets/location_gate_banner.dart';
@@ -29,6 +30,7 @@ class RunSheetScreen extends ConsumerWidget {
     final strings = context.s;
     final runAsync = ref.watch(runProvider);
     final progress = ref.watch(runProgressProvider);
+    final route = ref.watch(runRouteProvider);
 
     return Scaffold(
       body: Column(
@@ -37,6 +39,7 @@ class RunSheetScreen extends ConsumerWidget {
             done: progress.done,
             total: progress.total,
             toCollect: progress.toCollect,
+            route: route,
           ),
           const SyncStatusBar(),
           const LocationGateBanner(),
@@ -160,11 +163,13 @@ class _RunHeader extends StatelessWidget {
     required this.done,
     required this.total,
     required this.toCollect,
+    this.route,
   });
 
   final int done;
   final int total;
   final double toCollect;
+  final RouteSummary? route;
 
   @override
   Widget build(BuildContext context) {
@@ -281,12 +286,80 @@ class _RunHeader extends StatelessWidget {
                       ],
                     ),
                   ),
+                  if (route != null && done < total)
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(end: 12, top: 10),
+                      child: _RouteLine(route: route!),
+                    ),
                 ],
               ],
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// "الرحلة 42 د · 18.3 كم · تخلص 7:47 م (تقريبي)" and, when the optimised order
+/// beats the list order by two minutes or more, how much it saves.
+class _RouteLine extends StatelessWidget {
+  const _RouteLine({required this.route});
+
+  final RouteSummary route;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = context.s;
+    final seconds = route.totalDurationS;
+    if (seconds == null || seconds <= 0) return const SizedBox.shrink();
+
+    final meters = route.totalDistanceM;
+    final parts = <String>[
+      strings.routeSummaryLine(
+        formatDurationSeconds(strings, seconds),
+        meters == null
+            ? ''
+            : strings.distanceKm((meters / 1000).toStringAsFixed(1)),
+      ),
+      if (route.finishAt != null)
+        strings.routeFinishAt(formatClock12(strings, route.finishAt)),
+      if (route.isApproximate) strings.routeApproximate,
+    ];
+    final saving = route.savingS ?? 0;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            const Icon(Icons.alt_route, size: 18, color: Color(0xE6FFFFFF)),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                parts.join(' · '),
+                style: const TextStyle(
+                  color: Color(0xE6FFFFFF),
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (saving >= 120)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(
+              strings.routeSaving((saving / 60).round()),
+              style: const TextStyle(
+                color: Color(0xFF7CF0AE),
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

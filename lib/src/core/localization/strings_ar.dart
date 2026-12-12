@@ -172,6 +172,34 @@ class ArabicStrings extends AppStrings {
   @override
   String get runStopNumber => 'ترتيب';
   @override
+  String stopEta(String time, int minutes) => 'يوصل حوالي $time · بعد $minutes د';
+  @override
+  String stopEtaAt(String time) => 'يوصل حوالي $time';
+  @override
+  String stopLateBy(int minutes) => 'متأخر $minutes د';
+  @override
+  String get timeAm => 'ص';
+  @override
+  String get timePm => 'م';
+  @override
+  String durationShort(int hours, int minutes) {
+    if (hours <= 0) return '$minutes د';
+    if (minutes <= 0) return '$hours س';
+    return '$hours س و$minutes د';
+  }
+
+  @override
+  String distanceKm(String km) => '$km كم';
+  @override
+  String routeSummaryLine(String duration, String distance) =>
+      'الرحلة $duration · $distance';
+  @override
+  String routeFinishAt(String time) => 'تخلص $time';
+  @override
+  String get routeApproximate => 'تقريبي';
+  @override
+  String routeSaving(int minutes) => 'الترتيب ده بيوفّر $minutes د';
+  @override
   String get runNextStop => 'الأوردر الجاي';
   @override
   String get runOtherStops => 'كل الأوردرات';

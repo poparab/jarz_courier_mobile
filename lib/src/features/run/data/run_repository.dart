@@ -11,6 +11,7 @@ import '../../../core/offline/json_cache.dart';
 import '../../../core/offline/queued_action.dart';
 import '../../tracking/data/models/location_ping.dart';
 import 'models/action_gate.dart';
+import 'models/run_route.dart';
 import 'models/run_settings.dart';
 import 'models/run_stop.dart';
 
@@ -48,6 +49,11 @@ class RunRepository {
   /// Defaults (150 m, photo optional) until the server says otherwise.
   RunSettings lastSettings = RunSettings.defaults;
 
+  /// The route block from the last successful run fetch; null when the server
+  /// sent none (older server, or its planner failed) and when serving the cache,
+  /// because a route computed earlier is not a route for now.
+  RouteSummary? lastRoute;
+
   /// Today's stops, ordered. Falls back to the cache so a courier in a stairwell
   /// still has the address of the door they are standing at.
   Future<List<RunStop>> getMyRun({bool allowCache = true}) async {
@@ -59,6 +65,7 @@ class RunRepository {
       );
       lastGate = ActionGate.fromJson(payload['action_gate']);
       lastSettings = RunSettings.fromPayload(payload);
+      lastRoute = RouteSummary.fromJson(payload['route']);
       final raw = FrappeEnvelope.listOf(payload, 'stops');
       final stops = raw.map(RunStop.fromJson).toList()..sort(RunStop.compare);
       await _cache.writeList(
@@ -75,7 +82,11 @@ class RunRepository {
         summary: 'Serving the cached run sheet',
         error: error,
       );
-      return cached.map(RunStop.fromJson).toList()..sort(RunStop.compare);
+      lastRoute = null;
+      return cached
+          .map((json) => RunStop.fromJson(json).withoutEta())
+          .toList()
+        ..sort(RunStop.compare);
     }
   }
 

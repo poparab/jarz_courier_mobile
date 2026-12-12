@@ -53,6 +53,10 @@ class RunStop {
     this.failureReason,
     this.deliveryCodeRequired,
     this.pinSource,
+    this.routePosition,
+    this.eta,
+    this.etaMinutes,
+    this.lateBySec = 0,
   });
 
   /// Sales Invoice `name`. The id every API call is keyed on.
@@ -120,6 +124,24 @@ class RunStop {
   /// `custom_geo_source` of the saved pin (`customer_pin`, `pos_link`, …). Null
   /// from an older server.
   final String? pinSource;
+
+  /// 1-based place in the server's recommended route (`route_position`). Null
+  /// when the order has no usable pin, or from a server that predates routing.
+  final int? routePosition;
+
+  /// Predicted arrival (`eta`, site-local, no zone) and minutes from the time the
+  /// server computed it (`eta_minutes`). Null when the server had no start point.
+  final DateTime? eta;
+  final int? etaMinutes;
+
+  /// Seconds the ETA runs past the order's delivery slot (`late_by_s`); 0 = on time.
+  final int lateBySec;
+
+  bool get isLate => lateBySec > 0;
+
+  /// A copy without the predicted times, for a run sheet served from the cache:
+  /// an ETA computed an hour ago is worse than none.
+  RunStop withoutEta() => _copy(clearEta: true);
 
   bool get hasPin => latitude != null && longitude != null;
   bool get hasArrived => arrivedAt != null;
@@ -211,6 +233,10 @@ class RunStop {
       legEndedAt: _date(json['leg_ended_at']),
       attemptNo: _int(json['attempt_no'] ?? json['custom_delivery_attempt_no']),
       failureReason: json['failure_reason']?.toString(),
+      routePosition: _nullableInt(json['route_position']),
+      eta: _date(json['eta']),
+      etaMinutes: _nullableInt(json['eta_minutes']),
+      lateBySec: _int(json['late_by_s']),
       pinSource: json['pin_source']?.toString() ??
           (json['address'] is Map
               ? ((json['address'] as Map)['pin_source'] ??
@@ -249,6 +275,10 @@ class RunStop {
         if (deliveryCodeRequired != null)
           'delivery_code_required': deliveryCodeRequired,
         if (pinSource != null) 'pin_source': pinSource,
+        if (routePosition != null) 'route_position': routePosition,
+        if (eta != null) 'eta': eta!.toIso8601String(),
+        if (etaMinutes != null) 'eta_minutes': etaMinutes,
+        'late_by_s': lateBySec,
       };
 
   /// Local echo of a transition, so the card updates the instant the courier taps
@@ -276,6 +306,7 @@ class RunStop {
     DateTime? legEndedAt,
     String? failureReason,
     int? attemptNo,
+    bool clearEta = false,
   }) {
     return RunStop(
       invoiceId: invoiceId,
@@ -299,13 +330,26 @@ class RunStop {
       failureReason: failureReason ?? this.failureReason,
       deliveryCodeRequired: deliveryCodeRequired,
       pinSource: pinSource,
+      routePosition: routePosition,
+      eta: clearEta ? null : eta,
+      etaMinutes: clearEta ? null : etaMinutes,
+      lateBySec: clearEta ? 0 : lateBySec,
     );
   }
 
-  /// Run order: sequenced stops first in sequence order, unsequenced after,
-  /// delivered ones pushed to the bottom so the next job is always at the top.
+  /// Run order: delivered ones pushed to the bottom so the next job is always at
+  /// the top. Among the rest, the server's route order (`route_position`) wins
+  /// when present, with unroutable stops after it; otherwise sequenced stops
+  /// first in sequence order, unsequenced after.
   static int compare(RunStop a, RunStop b) {
     if (a.isDelivered != b.isDelivered) return a.isDelivered ? 1 : -1;
+    final aPos = a.routePosition;
+    final bPos = b.routePosition;
+    if (aPos != null && bPos != null) {
+      if (aPos != bPos) return aPos.compareTo(bPos);
+    } else if (aPos != null || bPos != null) {
+      return aPos != null ? -1 : 1;
+    }
     final aSeq = a.sequence == 0 ? 1 << 30 : a.sequence;
     final bSeq = b.sequence == 0 ? 1 << 30 : b.sequence;
     if (aSeq != bSeq) return aSeq.compareTo(bSeq);
@@ -388,6 +432,12 @@ double? _nullableNumber(Object? value) {
   final parsed = double.tryParse(value.toString());
   if (parsed == null || parsed == 0) return null;
   return parsed;
+}
+
+int? _nullableInt(Object? value) {
+  if (value == null) return null;
+  if (value is num) return value.toInt();
+  return int.tryParse(value.toString());
 }
 
 int _int(Object? value) {

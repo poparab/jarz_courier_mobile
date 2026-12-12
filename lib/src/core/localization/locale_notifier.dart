@@ -69,6 +69,23 @@ String formatClock(AppStrings strings, DateTime? at) {
   return DateFormat.Hm(strings.localeName).format(at.toLocal());
 }
 
+/// 12-hour clock, "7:18 م" / "7:18 PM". Western digits, like every other number
+/// in the app. A site-local timestamp with no zone parses as local time already,
+/// so no `toLocal()` here.
+String formatClock12(AppStrings strings, DateTime? at) {
+  if (at == null) return '—';
+  final hour12 = at.hour % 12 == 0 ? 12 : at.hour % 12;
+  final minute = at.minute.toString().padLeft(2, '0');
+  final suffix = at.hour < 12 ? strings.timeAm : strings.timePm;
+  return '$hour12:$minute $suffix';
+}
+
+/// "13 د" / "1 س و5 د" from a number of seconds, rounded to whole minutes (>= 1).
+String formatDurationSeconds(AppStrings strings, num seconds) {
+  final total = (seconds / 60).round().clamp(1, 24 * 60);
+  return strings.durationShort(total ~/ 60, total % 60);
+}
+
 /// Relative time, localised. Used by the health screen — "last ping 12m ago" is
 /// the single most useful diagnostic a courier can read out over the phone.
 String formatAgo(AppStrings strings, DateTime? at) {

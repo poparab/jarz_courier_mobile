@@ -5,6 +5,7 @@ import '../../../../core/localization/locale_notifier.dart';
 import '../../../../core/ui/brand_widgets.dart';
 import '../../../../core/ui/courier_theme.dart';
 import '../../data/models/run_stop.dart';
+import 'stop_eta_line.dart';
 
 /// One stop in the run sheet.
 ///
@@ -147,6 +148,10 @@ class StopCard extends StatelessWidget {
                           ],
                         ),
                       ],
+                      if (stop.eta != null && !stop.isDelivered) ...<Widget>[
+                        const SizedBox(height: 8),
+                        StopEtaLine(stop: stop),
+                      ],
                       const SizedBox(height: 12),
                       // Wrap, not Row: an Arabic status label plus an attempt
                       // pill plus a four-figure amount does not fit across a
@@ -222,9 +227,9 @@ class _SequenceBadge extends StatelessWidget {
 
     final Widget glyph = stop.isDelivered
         ? const Icon(Icons.check, color: Colors.white, size: 26)
-        : stop.sequence > 0
+        : (stop.routePosition ?? stop.sequence) > 0
             ? Text(
-                '${stop.sequence}',
+                '${stop.routePosition ?? stop.sequence}',
                 style: const TextStyle(
                   color: Colors.white,
                   fontSize: 20,
