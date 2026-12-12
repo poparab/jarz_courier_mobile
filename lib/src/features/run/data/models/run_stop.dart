@@ -142,9 +142,46 @@ class RunStop {
       ? displayId!.trim()
       : invoiceId;
 
+  /// The server sends the address as a map (name, line1, line2, city, pin...);
+  /// older payloads sent a plain string. Never print the map itself.
+  static String? _addressText(Object? raw) {
+    if (raw == null) return null;
+    if (raw is Map) {
+      final parts = <String>[
+        for (final key in const <String>['line1', 'line2', 'city'])
+          if ((raw[key]?.toString().trim() ?? '').isNotEmpty)
+            raw[key].toString().trim(),
+      ];
+      return parts.isEmpty ? null : parts.join('، ');
+    }
+    final text = raw.toString().trim();
+    return text.isEmpty ? null : text;
+  }
+
+  /// Notes arrive as a list of rows (`{note|content|text: ...}`) or a string.
+  static String? _notesText(Object? raw) {
+    if (raw == null) return null;
+    if (raw is List) {
+      final lines = <String>[
+        for (final row in raw)
+          if (row is Map)
+            (row['note'] ?? row['content'] ?? row['text'] ?? '').toString().trim()
+          else
+            row.toString().trim(),
+      ]..removeWhere((line) => line.isEmpty);
+      return lines.isEmpty ? null : lines.join('\n');
+    }
+    final text = raw.toString().trim();
+    return text.isEmpty ? null : text;
+  }
+
   static RunStop fromJson(Map<String, dynamic> json) {
     return RunStop(
-      invoiceId: (json['invoice_id'] ?? json['name'] ?? '').toString(),
+      // get_my_run / get_stop_detail send the Sales Invoice name as `invoice`.
+      // Reading only `invoice_id` / `name` left every stop with an empty id, so a
+      // tap pushed `/run/` - the list itself - and the order never opened.
+      invoiceId:
+          (json['invoice_id'] ?? json['invoice'] ?? json['name'] ?? '').toString(),
       displayId: json['display_id']?.toString() ??
           json['woo_order_id']?.toString() ??
           json['order_id']?.toString(),
@@ -152,7 +189,7 @@ class RunStop {
           (json['customer_name'] ?? json['customer'] ?? '').toString(),
       sequence: _int(json['sequence'] ?? json['custom_delivery_sequence']),
       phone: json['phone']?.toString() ?? json['mobile_no']?.toString(),
-      addressText: json['address_text']?.toString() ?? json['address']?.toString(),
+      addressText: json['address_text']?.toString() ?? _addressText(json['address']),
       landmark: json['landmark']?.toString(),
       latitude: _nullableNumber(json['latitude'] ??
           (json['address'] is Map ? (json['address'] as Map)['latitude'] : null)),
@@ -167,7 +204,7 @@ class RunStop {
               .map((e) => StopItem.fromJson(Map<String, dynamic>.from(e)))
               .toList()
           : const <StopItem>[],
-      notes: json['notes']?.toString(),
+      notes: _notesText(json['notes']),
       arrivedAt: _date(json['arrived_at']),
       deliveredAt: _date(json['delivered_at']),
       legStartedAt: _date(json['leg_started_at']),

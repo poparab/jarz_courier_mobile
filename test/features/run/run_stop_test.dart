@@ -210,4 +210,30 @@ void main() {
       expect(bare.labelFor('ar'), 'X');
     });
   });
+
+  // The exact shape jarz_courier get_my_run / get_stop_detail send (staging,
+  // 2026-12-12): the id is `invoice`, the address is a map, notes are rows.
+  test('parses the server stop shape: invoice id, address map, note rows', () {
+    final stop = RunStop.fromJson(<String, dynamic>{
+      'invoice': 'ACC-SINV-2026-18663',
+      'display_id': '17382',
+      'customer_name': 'Factory Trial',
+      'address': <String, dynamic>{
+        'name': 'Factory Trial-Shipping',
+        'line1': 'Factory - test trip',
+        'line2': '',
+        'city': 'Giza',
+        'latitude': 30.06054,
+        'longitude': 31.05374,
+        'geo_source': 'manual_override',
+      },
+      'notes': <Map<String, dynamic>>[
+        <String, dynamic>{'name': 'N1', 'note': 'Ring twice'},
+      ],
+    });
+    expect(stop.invoiceId, 'ACC-SINV-2026-18663');
+    expect(stop.addressText, 'Factory - test trip، Giza');
+    expect(stop.latitude, 30.06054);
+    expect(stop.notes, 'Ring twice');
+  });
 }
