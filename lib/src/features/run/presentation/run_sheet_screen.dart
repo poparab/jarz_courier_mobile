@@ -333,7 +333,7 @@ class _RouteLine extends StatelessWidget {
       children: <Widget>[
         Row(
           children: <Widget>[
-            const Icon(Icons.alt_route, size: 18, color: Color(0xE6FFFFFF)),
+            const Icon(Icons.route, size: 18, color: Color(0xE6FFFFFF)),
             const SizedBox(width: 6),
             Expanded(
               child: Text(
