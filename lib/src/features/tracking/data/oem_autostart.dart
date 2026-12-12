@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'package:package_info_plus/package_info_plus.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/diagnostics/error_reporter.dart';
@@ -200,15 +200,15 @@ abstract final class OemAutostart {
 
   /// This app's entry in system Settings. Present on every Android device, so
   /// this is the one destination that cannot 404.
+  ///
+  /// Opened through geolocator's native `APPLICATION_DETAILS_SETTINGS` call, the
+  /// same one the location-permission fix uses. It used to be an `intent://` URI
+  /// handed to url_launcher, but url_launcher only fires ACTION_VIEW and never
+  /// parses `intent:` URIs, so it returned false on every phone: the Samsung
+  /// route (app settings first) always ended in "screen not found" (2026-12-12).
   static Future<bool> openAppSettings() async {
     try {
-      final info = await PackageInfo.fromPlatform();
-      final package = info.packageName;
-      if (package.isEmpty) return false;
-      return _launch(
-        'intent://$package#Intent;scheme=package;'
-        'action=android.settings.APPLICATION_DETAILS_SETTINGS;end',
-      );
+      return await Geolocator.openAppSettings();
     } catch (_) {
       return false;
     }
