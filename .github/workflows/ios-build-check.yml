@@ -29,13 +29,10 @@ on:
         description: "'all' (production + staging), 'production', or 'staging'"
         required: false
         default: all
-  push:
-    branches: [main]
-    paths:
-      - 'ios/**'
-      - '.github/workflows/ios-build-check.yml'
-  schedule:
-    - cron: '0 3 * * 1' # Monday 03:00 UTC
+  # Manual only. This repo is private, so macOS minutes are billed at 10x and
+  # count against the account's Actions spending limit; the first automatic
+  # run on 2026-12-21 hit that limit and blocked this repo's normal CI.
+  # Run it by hand (gh workflow run ios-build-check.yml) before an iOS release.
 
 permissions:
   contents: read
