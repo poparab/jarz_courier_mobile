@@ -1,0 +1,136 @@
+# iOS build check (jarz_courier)
+#
+# Purpose: prove the courier iOS app still COMPILES, so the day the Apple Developer account exists
+# we only add signing, not a backlog of broken pods or Swift errors.
+# This workflow signs NOTHING: `flutter build ios --no-codesign`, no certificates, no profiles,
+# no artifacts uploaded.
+#
+# COST: this repo is private, so macOS minutes bill at 10x. It is deliberately lean: production
+# flavor only on push/schedule, one weekly run, and triggers on ios/** only (not pubspec).
+#
+# Later: a signed TestFlight upload job is added once the Apple account exists, using the
+# App Store Connect API key secrets APP_STORE_CONNECT_KEY_ID / APP_STORE_CONNECT_ISSUER_ID /
+# APP_STORE_CONNECT_KEY_P8_BASE64 and fastlane match for certificates and profiles.
+#
+# Optional secrets per flavor (missing is fine, the Xcode build phase only warns):
+# IOS_GOOGLE_SERVICE_INFO_<PRODUCTION|STAGING>_BASE64, restored to
+# ios/config/<flavor>/GoogleService-Info.plist.
+name: iOS Build Check
+run-name: iOS Build Check / ${{ inputs.flavors || 'production' }} / ${{ inputs.ref || github.ref_name }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or SHA to build
+        required: false
+        default: main
+      flavors:
+        description: "'all' (production + staging), 'production', or 'staging'"
+        required: false
+        default: all
+  push:
+    branches: [main]
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios-build-check.yml'
+  schedule:
+    - cron: '0 3 * * 1' # Monday 03:00 UTC
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: "3.35.1"
+
+concurrency:
+  group: ios-build-check-${{ github.ref }}-${{ inputs.ref || '' }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    name: Plan flavors
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - id: m
+        shell: bash
+        env:
+          REQUESTED: ${{ inputs.flavors }}
+        run: |
+          set -euo pipefail
+          req="${REQUESTED:-production}"   # push / schedule: production only
+          case "$req" in
+            all) m='[{"flavor":"production","secret":"IOS_GOOGLE_SERVICE_INFO_PRODUCTION_BASE64"},{"flavor":"staging","secret":"IOS_GOOGLE_SERVICE_INFO_STAGING_BASE64"}]' ;;
+            production) m='[{"flavor":"production","secret":"IOS_GOOGLE_SERVICE_INFO_PRODUCTION_BASE64"}]' ;;
+            staging) m='[{"flavor":"staging","secret":"IOS_GOOGLE_SERVICE_INFO_STAGING_BASE64"}]' ;;
+            *) echo "::error::unknown flavors '$req'"; exit 1 ;;
+          esac
+          echo "matrix=$m" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: iOS ${{ matrix.flavor }}
+    needs: plan
+    runs-on: macos-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - name: Select newest Xcode
+        shell: bash
+        run: |
+          latest="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1 || true)"
+          if [ -n "$latest" ]; then sudo xcode-select -s "$latest/Contents/Developer"; fi
+          xcodebuild -version
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Restore GoogleService-Info.plist (optional)
+        shell: bash
+        env:
+          PLIST: ${{ secrets[matrix.secret] }}
+          FLAVOR: ${{ matrix.flavor }}
+        run: |
+          if [ -n "$PLIST" ]; then
+            mkdir -p "ios/config/$FLAVOR"
+            echo "$PLIST" | base64 -d > "ios/config/$FLAVOR/GoogleService-Info.plist"
+            test -s "ios/config/$FLAVOR/GoogleService-Info.plist"
+          else
+            echo "No GoogleService-Info.plist secret for $FLAVOR; building without it (Xcode only warns)."
+          fi
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Cache CocoaPods
+        if: hashFiles('ios/Podfile.lock') != ''
+        uses: actions/cache@v5
+        with:
+          path: ios/Pods
+          key: ${{ runner.os }}-pods-${{ hashFiles('ios/Podfile.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-pods-
+
+      - name: Pod install
+        working-directory: ios
+        run: pod install --repo-update
+
+      # Same dart-define as the Android release build (ENV=<flavor>).
+      - name: Build iOS (no codesign)
+        run: |
+          flutter build ios --no-codesign --release \
+            --flavor "${{ matrix.flavor }}" \
+            -t lib/main.dart \
+            --dart-define=ENV=${{ matrix.flavor }}

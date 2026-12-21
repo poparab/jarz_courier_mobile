@@ -1,0 +1,15 @@
+// Per-flavor build settings for the "staging" scheme. Included LAST by the
+// Debug/Release/Profile-staging.xcconfig files so these values win.
+//
+// iOS bundle IDs deliberately differ from the Android applicationId
+// (com.jarz.courier[.staging]): Apple reverse-DNS must sit under the org's own
+// com.orderjarz domain and must match the App ID registered in the Apple
+// Developer account.
+PRODUCT_BUNDLE_IDENTIFIER = com.orderjarz.courier.staging
+APP_DISPLAY_NAME = Jarz Courier STG
+ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon-staging
+
+// Apple Developer Team ID. Intentionally EMPTY until the account exists:
+// `flutter build ios --no-codesign` does not need it. Set it here (10 characters,
+// e.g. ABCDE12345) or pass DEVELOPMENT_TEAM=... to xcodebuild in CI.
+DEVELOPMENT_TEAM =
