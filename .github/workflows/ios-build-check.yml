@@ -5,8 +5,8 @@
 # This workflow signs NOTHING: `flutter build ios --no-codesign`, no certificates, no profiles,
 # no artifacts uploaded.
 #
-# COST: this repo is private, so macOS minutes bill at 10x. It is deliberately lean: production
-# flavor only on push/schedule, one weekly run, and triggers on ios/** only (not pubspec).
+# COST: free. The repo is public since 2026-12-21, so Actions minutes (macOS included) are not
+# billed. Automatic runs build both flavors (production + staging).
 #
 # Later: a signed TestFlight upload job is added once the Apple account exists, using the
 # App Store Connect API key secrets APP_STORE_CONNECT_KEY_ID / APP_STORE_CONNECT_ISSUER_ID /
@@ -16,7 +16,7 @@
 # IOS_GOOGLE_SERVICE_INFO_<PRODUCTION|STAGING>_BASE64, restored to
 # ios/config/<flavor>/GoogleService-Info.plist.
 name: iOS Build Check
-run-name: iOS Build Check / ${{ inputs.flavors || 'production' }} / ${{ inputs.ref || github.ref_name }}
+run-name: iOS Build Check / ${{ inputs.flavors || 'all' }} / ${{ inputs.ref || github.ref_name }}
 
 on:
   workflow_dispatch:
@@ -29,10 +29,15 @@ on:
         description: "'all' (production + staging), 'production', or 'staging'"
         required: false
         default: all
-  # Manual only. This repo is private, so macOS minutes are billed at 10x and
-  # count against the account's Actions spending limit; the first automatic
-  # run on 2026-12-21 hit that limit and blocked this repo's normal CI.
-  # Run it by hand (gh workflow run ios-build-check.yml) before an iOS release.
+  push:
+    branches: [main]
+    paths:
+      - 'ios/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - '.github/workflows/ios-build-check.yml'
+  schedule:
+    - cron: '0 3 * * 1' # Monday 03:00 UTC
 
 permissions:
   contents: read
@@ -58,7 +63,7 @@ jobs:
           REQUESTED: ${{ inputs.flavors }}
         run: |
           set -euo pipefail
-          req="${REQUESTED:-production}"   # push / schedule: production only
+          req="${REQUESTED:-all}"   # push / schedule: both flavors (public repo, free minutes)
           case "$req" in
             all) m='[{"flavor":"production","secret":"IOS_GOOGLE_SERVICE_INFO_PRODUCTION_BASE64"},{"flavor":"staging","secret":"IOS_GOOGLE_SERVICE_INFO_STAGING_BASE64"}]' ;;
             production) m='[{"flavor":"production","secret":"IOS_GOOGLE_SERVICE_INFO_PRODUCTION_BASE64"}]' ;;
