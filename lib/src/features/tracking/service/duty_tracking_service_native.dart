@@ -10,11 +10,13 @@ import '../../../core/constants/timing_config.dart';
 import '../../../core/constants/tracking_config.dart';
 import '../../../core/diagnostics/error_reporter.dart';
 import '../../../core/env/env.dart';
+import '../../../core/platform/native_platform.dart';
 import '../data/models/location_ping.dart';
 import '../data/ping_buffer.dart';
 import '../data/tracking_diagnostics.dart';
 import '../data/tracking_repository.dart';
 import 'duty_tracking_service_api.dart';
+import 'duty_tracking_service_ios.dart';
 
 /// Entry point for the foreground-service isolate.
 ///
@@ -383,7 +385,11 @@ class NativeDutyTrackingService implements DutyTrackingService {
   }
 }
 
-/// [ref] is unused here: the native service's work happens in the foreground
-/// service isolate, which has no provider container.
+/// Android: [ref] is unused, the work happens in the foreground service isolate,
+/// which has no provider container.
+///
+/// iPhone has no foreground service, so the native iOS app gets its own
+/// implementation (location stream + background-location mode, same uplink).
+/// Android keeps [NativeDutyTrackingService] untouched.
 DutyTrackingService createDutyTrackingService(Ref ref) =>
-    NativeDutyTrackingService();
+    isNativeIos ? IosDutyTrackingService(ref) : NativeDutyTrackingService();

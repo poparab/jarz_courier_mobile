@@ -12,6 +12,7 @@ import 'src/core/app.dart';
 import 'src/core/constants/storage_keys.dart';
 import 'src/core/diagnostics/error_reporter.dart';
 import 'src/core/env/env.dart';
+import 'src/core/platform/native_platform.dart';
 
 /// High-priority data messages must be handled even when the app is not running,
 /// so this has to be a top-level `vm:entry-point` function.
@@ -114,9 +115,21 @@ Future<void> _initFirebaseSafely() async {
     return;
   }
 
+  // iPhone: with no GoogleService-Info.plist in the bundle, native Firebase
+  // setup raises an Objective-C exception that Dart cannot catch and the app
+  // dies at launch. Ask the native side first and skip Firebase when absent.
+  if (isNativeIos && !await _iosHasFirebasePlist()) {
+    ErrorReporter.instance.capture(
+      source: 'Firebase',
+      summary: 'GoogleService-Info.plist missing from this iOS build; '
+          'continuing without push',
+    );
+    return;
+  }
+
   try {
     if (Firebase.apps.isEmpty) {
-      // Throws until `google-services.json` is added. Push is an optimisation, not
+      // Throws until `google-services.json` (Android) is added. Push is an optimisation, not
       // a dependency — the app is fully usable without it.
       await Firebase.initializeApp();
     }
@@ -128,6 +141,17 @@ Future<void> _initFirebaseSafely() async {
       error: error,
       stackTrace: stackTrace,
     );
+  }
+}
+
+/// Answered by `AppDelegate.swift`: is `GoogleService-Info.plist` in the bundle?
+/// Any failure to ask counts as "no", because the other answer is a crash.
+Future<bool> _iosHasFirebasePlist() async {
+  try {
+    const channel = MethodChannel('com.orderjarz.courier/ios_config');
+    return await channel.invokeMethod<bool>('hasFirebasePlist') ?? false;
+  } catch (_) {
+    return false;
   }
 }
 

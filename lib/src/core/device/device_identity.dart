@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 
 import '../constants/storage_keys.dart';
 import '../diagnostics/error_reporter.dart';
+import '../platform/native_platform.dart';
 
 /// Everything `Courier Device` needs about this handset.
 @immutable
@@ -80,11 +81,18 @@ class DeviceIdentityService {
     var osVersion = 'unknown';
     var manufacturer = 'unknown';
     try {
-      final android = await _deviceInfo.androidInfo;
-      manufacturer = android.manufacturer.toLowerCase().trim();
-      model = '${android.manufacturer} ${android.model}'.trim();
-      osVersion =
-          'Android ${android.version.release} (SDK ${android.version.sdkInt})';
+      if (isNativeIos) {
+        final ios = await _deviceInfo.iosInfo;
+        manufacturer = 'apple';
+        model = 'Apple ${ios.utsname.machine}'.trim();
+        osVersion = 'iOS ${ios.systemVersion}';
+      } else {
+        final android = await _deviceInfo.androidInfo;
+        manufacturer = android.manufacturer.toLowerCase().trim();
+        model = '${android.manufacturer} ${android.model}'.trim();
+        osVersion =
+            'Android ${android.version.release} (SDK ${android.version.sdkInt})';
+      }
     } catch (error, stackTrace) {
       ErrorReporter.instance.capture(
         source: 'DeviceIdentityService',

@@ -164,8 +164,9 @@ void main() {
     expect(find.textContaining('150'), findsOneWidget);
   });
 
-  testWidgets('web and iOS are never blocked, even by a 426', (tester) async {
-    for (final platform in <String>['web', 'ios']) {
+  testWidgets('web is never blocked, even by a 426', (tester) async {
+    // Safari on an iPhone reports `web`, so the iPhone web build is covered too.
+    for (final platform in <String>['web']) {
       final service = await _pumpGate(
         tester,
         answer: _blocking,
@@ -189,6 +190,23 @@ void main() {
       expect(service.calls, 0, reason: '$platform must not even ask');
       AppUpgradeSignal.instance.clear();
     }
+  });
+
+  testWidgets('the native iPhone app is gated like Android', (tester) async {
+    final service = await _pumpGate(
+      tester,
+      answer: _blocking,
+      identity: const AppBuildIdentity(
+        platform: 'ios',
+        buildNumber: 104,
+        version: '1.3.0+104',
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    expect(service.calls, greaterThan(0));
+    expect(find.text('APP-CONTENT'), findsNothing);
   });
 
   testWidgets('an unreadable build lets the user in', (tester) async {

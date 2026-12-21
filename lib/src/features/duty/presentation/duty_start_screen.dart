@@ -12,6 +12,7 @@ import '../../../core/ui/brand_widgets.dart';
 import '../../../core/ui/courier_theme.dart';
 import '../../auth/state/auth_notifier.dart';
 import '../../tracking/health/tracking_health.dart';
+import '../../tracking/presentation/ios_location_prompt.dart';
 import '../../tracking/state/tracking_notifier.dart';
 import '../state/duty_notifier.dart';
 
@@ -206,6 +207,9 @@ class _DutyStartScreenState extends ConsumerState<DutyStartScreen> {
   /// value the screen was built with — a courier who flipped GPS off while filling
   /// in the form would otherwise slip through.
   Future<bool> _trackingGate() async {
+    // iPhone only: explain before the system sheet appears (no-op elsewhere).
+    if (mounted) await promptForIosBackgroundLocation(context);
+
     final health = await ref
         .read(trackingHealthCheckerProvider)
         .diagnose(dutyOpen: false);

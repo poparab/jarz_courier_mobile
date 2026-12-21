@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/localization/app_strings.dart';
+import '../../../core/platform/native_platform.dart';
 import '../../../core/ui/big_action_button.dart';
 import '../../../core/ui/brand_widgets.dart';
 import '../../../core/ui/courier_theme.dart';
@@ -92,7 +93,8 @@ class _ForcedUpdateScreenState extends ConsumerState<_ForcedUpdateScreen> {
     final uri = url.isEmpty ? null : Uri.tryParse(url);
     if (uri != null) {
       try {
-        // External browser: it owns the "install unknown apps" consent.
+        // External app: on Android the browser owns the "install unknown apps"
+        // consent; on iPhone the backend URL opens the App Store / TestFlight page.
         opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
       } catch (_) {
         opened = false;
@@ -158,7 +160,9 @@ class _ForcedUpdateScreenState extends ConsumerState<_ForcedUpdateScreen> {
                       // so the office can say what actually changed.
                       requirement.message.isNotEmpty
                           ? requirement.message
-                          : strings.updateRequiredBody,
+                          : (isNativeIos
+                              ? strings.updateRequiredBodyIos
+                              : strings.updateRequiredBody),
                       textAlign: TextAlign.center,
                       style: theme.textTheme.bodyLarge,
                     ),
@@ -188,8 +192,10 @@ class _ForcedUpdateScreenState extends ConsumerState<_ForcedUpdateScreen> {
                     ],
                     const SizedBox(height: 24),
                     BigActionButton(
-                      label: strings.updateDownloadButton,
-                      icon: Icons.download,
+                      label: isNativeIos
+                          ? strings.updateDownloadButtonIos
+                          : strings.updateDownloadButton,
+                      icon: isNativeIos ? Icons.system_update : Icons.download,
                       onPressed: _openDownload,
                     ),
                     const SizedBox(height: 12),
@@ -210,7 +216,9 @@ class _ForcedUpdateScreenState extends ConsumerState<_ForcedUpdateScreen> {
                     ),
                     const SizedBox(height: 20),
                     Text(
-                      strings.updateInstallHint,
+                      isNativeIos
+                          ? strings.updateInstallHintIos
+                          : strings.updateInstallHint,
                       textAlign: TextAlign.center,
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: CourierTheme.inkSoft,

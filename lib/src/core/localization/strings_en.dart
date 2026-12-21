@@ -666,6 +666,27 @@ class EnglishStrings extends AppStrings {
   @override
   String get updateInstallHint =>
       'Open the downloaded file and install it over the old app. If the phone asks to allow installs, allow it.';
+  @override
+  String get updateRequiredBodyIos =>
+      'This version is out of date and can no longer run. Update the app from the App Store, then come back to carry on.';
+  @override
+  String get updateDownloadButtonIos => 'Update from the App Store';
+  @override
+  String get updateInstallHintIos =>
+      'Open the App Store or TestFlight and tap Update. When it finishes, reopen this app and tap "Check again".';
+
+  // ── iPhone background location pre-prompt ───────────────────────────────
+  @override
+  String get iosLocationPromptTitle => 'We need your location while you work';
+  @override
+  String get iosLocationPromptBody =>
+      'Jarz Courier shares your location while you are on duty so the branch can see delivery progress and customers get accurate arrival times. '
+      'Your iPhone will ask next. Choose "Allow While Using App", and "Always Allow" if it is offered, so tracking continues when you lock the screen or switch apps. '
+      'Tracking stops as soon as you end your shift.';
+  @override
+  String get iosLocationPromptContinue => 'Continue';
+  @override
+  String get iosLocationPromptNotNow => 'Not now';
 
   // ── Relative time ──────────────────────────────────────────────────────
   @override

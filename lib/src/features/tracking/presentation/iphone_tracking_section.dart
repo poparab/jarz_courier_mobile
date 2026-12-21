@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/localization/app_strings.dart';
+import '../../../core/platform/native_platform.dart';
 import '../../../core/ui/courier_theme.dart';
 import '../data/iphone_setup_repository.dart';
 import '../service/duty_tracking_service.dart';
@@ -22,7 +23,10 @@ class IphoneTrackingSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (ref.watch(dutyTrackingServiceProvider).supportsForegroundService) {
+    // Hidden on Android (foreground service) and in the native iPhone app, where
+    // built-in tracking replaces OwnTracks. Kept for the web build.
+    if (isNativeIos ||
+        ref.watch(dutyTrackingServiceProvider).supportsForegroundService) {
       return const SizedBox.shrink();
     }
     return Column(

@@ -379,6 +379,16 @@ abstract class AppStrings {
   String get updateRecheckButton;
   String get updateOpenFailed;
   String get updateInstallHint;
+  // iPhone wording: the update comes from the App Store / TestFlight, not an APK.
+  String get updateRequiredBodyIos;
+  String get updateDownloadButtonIos;
+  String get updateInstallHintIos;
+
+  // ── iPhone background location pre-prompt ───────────────────────────────
+  String get iosLocationPromptTitle;
+  String get iosLocationPromptBody;
+  String get iosLocationPromptContinue;
+  String get iosLocationPromptNotNow;
 
   // ── Relative time ──────────────────────────────────────────────────────
   String get timeJustNow;

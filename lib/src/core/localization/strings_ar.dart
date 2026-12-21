@@ -669,6 +669,28 @@ class ArabicStrings extends AppStrings {
   @override
   String get updateInstallHint =>
       'بعد التحميل افتح الملف وركّبه فوق التطبيق القديم. لو الموبايل سأل عن السماح بالتثبيت، وافق.';
+  @override
+  String get updateRequiredBodyIos =>
+      'النسخة دي قديمة ومش هتشتغل تاني. حدّث التطبيق من App Store وبعدين ارجع كمّل شغل.';
+  @override
+  String get updateDownloadButtonIos => 'حدّث من App Store';
+  @override
+  String get updateInstallHintIos =>
+      'افتح App Store أو TestFlight، دوس على تحديث، وبعد ما يخلص افتح التطبيق تاني واضغط «اتأكد تاني».';
+
+  // ── iPhone background location pre-prompt ───────────────────────────────
+  @override
+  String get iosLocationPromptTitle => 'محتاجين موقعك وإنت شغال';
+  @override
+  String get iosLocationPromptBody =>
+      'التطبيق بيشارك موقعك طول ما إنت على الشيفت عشان الفرع يتابع التوصيل والعميل يعرف هتوصله امتى. '
+      'الآيفون هيسألك دلوقتي عن الموقع. اختار «السماح أثناء استخدام التطبيق» وبعدين «السماح دائمًا» '
+      'لو ظهرت، عشان التتبع يكمّل لما تقفل الشاشة أو تفتح تطبيق تاني. '
+      'التتبع بيقف أول ما تنهي الشيفت.';
+  @override
+  String get iosLocationPromptContinue => 'تمام، كمّل';
+  @override
+  String get iosLocationPromptNotNow => 'مش دلوقتي';
 
   // ── Relative time ──────────────────────────────────────────────────────
   @override

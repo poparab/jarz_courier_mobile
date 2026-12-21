@@ -6,6 +6,7 @@ import 'package:geolocator/geolocator.dart';
 import '../../../core/constants/tracking_config.dart';
 import '../../../core/device/device_identity.dart';
 import '../../../core/offline/offline_queue.dart';
+import '../../../core/platform/native_platform.dart';
 import '../data/oem_autostart.dart';
 import '../data/ping_buffer.dart';
 import '../data/tracking_diagnostics.dart';
@@ -236,7 +237,9 @@ class TrackingHealthChecker {
     // tracked would be a false alarm, and the fix it implies does not exist.
     final lastPing = await _safe(TrackingDiagnostics.lastFlushAt, null);
     final bufferDepth = await _safe(_buffer.depth, 0);
-    if (_service.supportsForegroundService) {
+    // The native iPhone app has no foreground service but does run this app's
+    // own ping pipeline, so it shows the row too.
+    if (_service.supportsForegroundService || isNativeIos) {
       final stale = dutyOpen &&
           (lastPing == null ||
               DateTime.now().difference(lastPing) > TrackingConfig.staleAfter);

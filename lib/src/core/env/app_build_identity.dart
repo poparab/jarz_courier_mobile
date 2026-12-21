@@ -27,10 +27,12 @@ class AppBuildIdentity {
   /// Human-readable `1.3.0+4`.
   final String version;
 
-  /// Only Android is installed by hand from an APK, so only Android can be
+  /// Android (APK) and the native iPhone app (TestFlight / App Store) can be
   /// stale in a way an update screen can fix. Web is whatever the server just
-  /// served, and iOS runs the courier web build.
-  bool get isGatable => platform == 'android' && buildNumber != null;
+  /// served, and Safari reports `web`, never `ios`, so the iPhone web build is
+  /// not gated.
+  bool get isGatable =>
+      (platform == 'android' || platform == 'ios') && buildNumber != null;
 
   static AppBuildIdentity fromPackageInfo(PackageInfo info) {
     return AppBuildIdentity(

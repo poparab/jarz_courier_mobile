@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/diagnostics/error_reporter.dart';
+import '../../../core/platform/native_platform.dart';
 
 /// C11 — FCM registration and high-priority data messages.
 ///
@@ -73,6 +74,17 @@ class PushService {
       // still arrive, the courier just sees no banner.
       await messaging.requestPermission(alert: true, badge: false, sound: true);
 
+      if (isNativeIos) {
+        // Show banners while the app is open, and make sure the APNs token has
+        // arrived before asking FCM for its token (it throws otherwise).
+        await messaging.setForegroundNotificationPresentationOptions(
+          alert: true,
+          badge: false,
+          sound: true,
+        );
+        await _waitForApnsToken(messaging);
+      }
+
       _onMessageSub ??= FirebaseMessaging.onMessage.listen((message) {
         if (!_messages.isClosed) {
           _messages.add(Map<String, dynamic>.from(message.data));
@@ -98,10 +110,26 @@ class PushService {
     }
   }
 
+  /// iOS only. `getToken` fails with `apns-token-not-set` until APNs has handed
+  /// the handset a token, which usually takes a second or two after launch.
+  /// Gives up quietly: push is an optimisation, and `onTokenRefresh` re-registers
+  /// the token when it does arrive.
+  Future<void> _waitForApnsToken(FirebaseMessaging messaging) async {
+    for (var attempt = 0; attempt < 10; attempt++) {
+      try {
+        if (await messaging.getAPNSToken() != null) return;
+      } catch (_) {
+        return;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    }
+  }
+
   Future<String?> currentToken() async {
     final messaging = _messaging;
     if (messaging == null) return null;
     try {
+      if (isNativeIos) await _waitForApnsToken(messaging);
       return await messaging.getToken();
     } catch (_) {
       return null;
